@@ -6,6 +6,52 @@ const { createClient } = require('@supabase/supabase-js');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 const TEMPLATE_PATH = path.join(process.cwd(), 'templates', 'coi-template.pdf');
 
+// ---- small helpers (UK style) ----------------------------------------------
+// The standard PDF font cannot print every character (for example Polish letters). Accents are
+// removed and anything else it cannot print becomes "?", so a name can never crash the draft.
+function safe(value) {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E\xA3\u2013\u2014]/g, '?')
+    .trim();
+}
+
+// Splits long text into lines of at most `max` characters (at spaces), at most `maxLines` lines.
+function wrap(text, max = 82, maxLines = 4) {
+  const words = safe(text).split(' ').filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= max) { cur = next; continue; }
+    if (cur) lines.push(cur);
+    cur = w.length > max ? `${w.slice(0, max - 3)}...` : w;
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+    lines[maxLines - 1] = `${lines[maxLines - 1].slice(0, max - 3)}...`;
+  }
+  return lines.length ? lines : ['—'];
+}
+
+// "31 Dec 2026" from "2026-12-31" (the database date). Anything else is shown as it came.
+function ukDate(value) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return value ? String(value) : '—';
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
+    .format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))));
+}
+
+// "£1,000,000" from 1000000.
+function pounds(value) {
+  if (value === null || value === undefined || value === '' || isNaN(Number(value))) return '—';
+  return `£${Number(value).toLocaleString('en-GB')}`;
+}
+
+const londonNow = () => new Date().toLocaleString('en-GB', { timeZone: 'Europe/London' });
+
 async function fillCoiPdf(payload) {
   if (fs.existsSync(TEMPLATE_PATH)) {
     try { return await fillFromTemplate(payload); }
@@ -14,16 +60,16 @@ async function fillCoiPdf(payload) {
   return buildDraftPdf(payload);
 }
 
-// --- Path A: the broker gave you a real fillable ACORD 25 export -------------
+// --- Path A: the broker gave you a real fillable certificate template (PDF) ---
 async function fillFromTemplate({ policy, contact, certHolderName, certHolderAddress, projectDescription }) {
   const pdfDoc = await PDFDocument.load(fs.readFileSync(TEMPLATE_PATH));
   const form = pdfDoc.getForm();
   const set = (field, value) => {
     try { form.getTextField(field).setText(String(value ?? '')); }
-    catch { console.warn(`COI field not found: ${field}`); }
+    catch { console.warn(`Certificate field not found: ${field}`); }
   };
 
-  // EDIT these left-hand names to match your broker's template (see Step 8.2).
+  // EDIT these left-hand names to match the field names in the broker's template.
   set('InsuredName', contact.company_name);
   set('InsuredAddress', contact.address || '');
   set('CertificateHolderName', certHolderName);
@@ -31,59 +77,60 @@ async function fillFromTemplate({ policy, contact, certHolderName, certHolderAdd
   set('DescriptionOfOperations', projectDescription || '');
   set('InsurerName', policy.carrier_name);
   set('PolicyNumber', policy.policy_number);
-  set('PolicyEffectiveDate', policy.effective_date);
-  set('PolicyExpirationDate', policy.expiration_date);
-  set('EachOccurrenceLimit', policy.each_occurrence_limit);
-  set('GeneralAggregateLimit', policy.general_aggregate_limit);
-  set('CertificateDate', new Date().toLocaleDateString('en-US'));
+  set('PolicyEffectiveDate', ukDate(policy.effective_date));
+  set('PolicyExpirationDate', ukDate(policy.expiration_date));
+  set('EachOccurrenceLimit', pounds(policy.each_occurrence_limit));
+  set('GeneralAggregateLimit', pounds(policy.general_aggregate_limit));
+  set('CertificateDate', new Date().toLocaleDateString('en-GB', { timeZone: 'Europe/London' }));
 
   form.flatten();
   return Buffer.from(await pdfDoc.save());
 }
 
-// --- Path B: no template yet — generate a clearly-marked draft worksheet -----
+// --- Path B: no template yet — generate a clearly-marked draft worksheet (A4) ---
 async function buildDraftPdf({ policy, contact, certHolderName, certHolderAddress, projectDescription }) {
   const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage([612, 792]);
+  const page = pdfDoc.addPage([595, 842]); // A4
   const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const body = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const ink = rgb(0.08, 0.13, 0.22);
   const muted = rgb(0.42, 0.46, 0.53);
 
-  let y = 740;
-  const line = (label, value, gap = 26) => {
-    page.drawText(label.toUpperCase(), { x: 56, y, size: 7.5, font: bold, color: muted });
-    page.drawText(String(value ?? '—'), { x: 56, y: y - 13, size: 11, font: body, color: ink });
-    y -= gap + 13;
+  let y = 790;
+  const line = (label, value, gap = 22) => {
+    page.drawText(safe(label).toUpperCase(), { x: 56, y, size: 7.5, font: bold, color: muted });
+    const rows = wrap(value);
+    rows.forEach((row, i) => page.drawText(row, { x: 56, y: y - 13 - i * 13, size: 11, font: body, color: ink }));
+    y -= gap + 13 + (rows.length - 1) * 13;
   };
 
-  page.drawText('CERTIFICATE OF INSURANCE — DRAFT', { x: 56, y, size: 17, font: bold, color: ink });
+  page.drawText('EVIDENCE OF INSURANCE — DRAFT', { x: 56, y, size: 17, font: bold, color: ink });
   y -= 22;
-  page.drawText('Internal worksheet for producer review. Not a certificate. Not an ACORD form.',
+  page.drawText('Internal worksheet for broker review. Not a document issued by an insurer.',
     { x: 56, y, size: 9, font: body, color: muted });
   y -= 34;
-  page.drawLine({ start: { x: 56, y }, end: { x: 556, y }, thickness: 1, color: rgb(0.85, 0.83, 0.77) });
+  page.drawLine({ start: { x: 56, y }, end: { x: 539, y }, thickness: 1, color: rgb(0.85, 0.83, 0.77) });
   y -= 30;
 
-  line('Named insured', contact.company_name || contact.full_name);
+  line('Insured', contact.company_name || contact.full_name);
   line('Insured address', contact.address);
   line('Certificate holder', certHolderName);
   line('Holder address', certHolderAddress);
   line('Description of operations', projectDescription);
-  line('Carrier', policy.carrier_name);
+  line('Insurer', policy.carrier_name);
   line('Policy number', policy.policy_number);
-  line('Line of business', policy.line_of_business);
-  line('Effective / expiration', `${policy.effective_date} to ${policy.expiration_date}`);
-  line('Each occurrence limit', policy.each_occurrence_limit);
-  line('General aggregate limit', policy.general_aggregate_limit);
-  line('Prepared', new Date().toLocaleString('en-US'));
+  line('Class of insurance', policy.line_of_business);
+  line('Start date / renewal date', `${ukDate(policy.effective_date)} to ${ukDate(policy.expiration_date)}`);
+  line('Limit of indemnity (any one occurrence)', pounds(policy.each_occurrence_limit));
+  line('Aggregate limit (if any)', pounds(policy.general_aggregate_limit));
+  line('Prepared (UK time)', londonNow());
 
-  page.drawText('A licensed producer must verify every field against the policy before any certificate is issued.',
+  page.drawText('A member of the broker\'s team must check every field against the policy before anything is issued.',
     { x: 56, y: 60, size: 8, font: body, color: muted });
 
-  // Diagonal DRAFT stamp so this can never be mistaken for an issued certificate.
+  // Diagonal DRAFT stamp so this can never be mistaken for an issued document.
   page.drawText('DRAFT', {
-    x: 150, y: 330, size: 110, font: bold,
+    x: 120, y: 340, size: 110, font: bold,
     color: rgb(0.85, 0.3, 0.3), opacity: 0.14, rotate: { type: 'degrees', angle: 32 }
   });
 

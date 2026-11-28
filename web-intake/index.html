@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
 <head>
 <meta name="google-site-verification" content="Xff4FrCeWUWw_NG85xfWYCsoNRU1NKJP_w67dzSkKgk" />
 <meta charset="UTF-8">
@@ -35,7 +35,7 @@
 <body>
 <div class="wrap">
   <h1>Broker AI System — get a commercial insurance quote.</h1>
-  <p class="lead">This tool helps business owners request commercial insurance quotes, certificates of insurance, and renewal support — general liability, workers' comp, commercial auto, property, and related B2B coverage. A licensed insurance producer follows up on every request.</p>
+  <p class="lead">This tool helps business owners request commercial insurance quotes, evidence of insurance, and renewal support — employers' liability, public liability, commercial motor and fleet, commercial property, and related business cover. A member of the broker's team follows up on every request.</p>
   <form id="leadForm">
     <label for="company">Business name</label>
     <input id="company" required>
@@ -50,17 +50,17 @@
     <input id="phone" type="tel" required>
 
     <label for="businessType">What does the business do?</label>
-    <input id="businessType" placeholder="e.g. general contractor, trucking, restaurant" required>
+    <input id="businessType" placeholder="e.g. building contractor, haulage, restaurant" required>
 
-    <label for="lines">Coverage you're looking for</label>
-    <select id="lines" multiple size="5">
-      <option>General Liability</option>
-      <option>Workers' Compensation</option>
-      <option>Commercial Auto</option>
-      <option>Commercial Property</option>
-      <option>Umbrella / Excess</option>
-      <option>Errors & Omissions</option>
-      <option>Cyber Liability</option>
+    <label for="lines">Cover you're looking for (hold Ctrl to pick more than one)</label>
+    <select id="lines" multiple size="7">
+      <option value="Employers Liability">Employers' Liability</option>
+      <option value="Public Liability">Public Liability</option>
+      <option value="Professional Indemnity">Professional Indemnity</option>
+      <option value="Commercial Motor and Fleet">Commercial Motor / Fleet</option>
+      <option value="Contractors All Risks">Contractors' All Risks</option>
+      <option value="Commercial Property">Commercial Property</option>
+      <option value="Cyber">Cyber</option>
     </select>
 
     <label for="notes">Anything else we should know?</label>

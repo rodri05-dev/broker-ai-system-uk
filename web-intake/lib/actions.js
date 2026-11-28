@@ -17,6 +17,24 @@ async function doneRecently(contactId, activityType) {
   return !!(data && data.length);
 }
 
+// The AI is told to give the exact ISO time. If it ever adds words around it, keep only the time itself.
+function isoOf(value) {
+  const m = String(value || '').match(/\d{4}-\d{2}-\d{2}T[0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?/);
+  return m ? m[0] : '';
+}
+
+// "Tuesday 1 December 2026, 09:00" in London time (handles summer time on its own).
+function londonTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const p = {};
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  return `${p.weekday} ${p.day} ${p.month} ${p.year}, ${p.hour}:${p.minute}`;
+}
+
 async function handleAgentAction({ contactId, intent, data = {} }) {
   try {
     if (intent === 'coi_request')  return await handleCoiRequest({ contactId, data });
@@ -36,7 +54,7 @@ async function handleAgentAction({ contactId, intent, data = {} }) {
 
 async function handleCoiRequest({ contactId, data }) {
   const { data: contact } = await supabase.from('contacts').select('*').eq('id', contactId).single();
-    const dupSince = new Date(Date.now() - DUP_WINDOW_MS).toISOString();
+  const dupSince = new Date(Date.now() - DUP_WINDOW_MS).toISOString();
   const { data: dupCoi } = await supabase.from('coi_requests').select('id')
     .eq('contact_id', contactId).eq('certificate_holder_name', data.certHolderName).gte('created_at', dupSince).limit(1);
   if (dupCoi && dupCoi.length) return { ok: true, skipped: 'duplicate_coi' };
@@ -58,7 +76,7 @@ async function handleCoiRequest({ contactId, data }) {
     });
     await sendEmail({
       to: process.env.PRODUCER_EMAIL,
-      subject: `COI requested — no active policy on file: ${contact?.company_name || contact?.full_name || 'unknown'}`,
+      subject: `Certificate request — no active policy on file: ${contact?.company_name || contact?.full_name || 'unknown'}`,
       body: `A certificate was requested but there is no active policy in the system for this contact, so no draft could be generated.\n\nHolder: ${data.certHolderName}\nAddress: ${data.certHolderAddress}\nSend to: ${data.certHolderEmail || 'not captured'}\nProject: ${data.projectDescription || '—'}`
     });
     return { ok: true, noPolicy: true };
@@ -85,7 +103,7 @@ async function handleCoiRequest({ contactId, data }) {
 
   await sendEmail({
     to: process.env.PRODUCER_EMAIL,
-    subject: `COI ready for review: ${contact?.company_name || ''}`,
+    subject: `Certificate ready for review: ${contact?.company_name || ''}`,
     body: `A draft certificate is ready. Nothing has been sent to anyone yet.
 
 Insured: ${contact?.company_name || contact?.full_name}
@@ -103,11 +121,12 @@ Review it here: https://${APP}/api/coi/approve?id=${coiRequest.id}`
 }
 
 async function handleBookMeeting({ contactId, data }) {
-    if (await doneRecently(contactId, 'meeting_booked')) return { ok: true, skipped: 'already_booked' };
+  if (await doneRecently(contactId, 'meeting_booked')) return { ok: true, skipped: 'already_booked' };
+  const startIso = isoOf(data.chosenStartTimeIso);
   const result = await bookMeeting({
     attendeeName: data.attendeeName,
     attendeeEmail: data.attendeeEmail,
-    startTimeIso: data.chosenStartTimeIso,
+    startTimeIso: startIso,
     notes: data.notes
   });
 
@@ -116,26 +135,27 @@ async function handleBookMeeting({ contactId, data }) {
     .update({ status: booked ? 'meeting_booked' : 'qualified' })
     .eq('id', contactId);
 
+  const when = startIso ? `${londonTime(startIso)} (UK time)` : (data.chosenStartTimeIso || data.preferredTimes || 'not specified');
   await sendEmail({
     to: process.env.PRODUCER_EMAIL,
     subject: booked
       ? `Meeting booked: ${data.attendeeName}`
       : `Meeting REQUEST (needs you to confirm): ${data.attendeeName}`,
     body: booked
-      ? `Confirmed via Cal.com.\n\nWith: ${data.attendeeName} (${data.attendeeEmail})\nTime: ${data.chosenStartTimeIso}\nNotes: ${data.notes || '—'}`
-      : `The agent could not complete the booking automatically (${result.reason}), so it told them a producer would confirm by email. Please reach out.\n\nName: ${data.attendeeName}\nEmail: ${data.attendeeEmail}\nPreferred: ${data.chosenStartTimeIso || data.preferredTimes || 'not specified'}\nNotes: ${data.notes || '—'}`
+      ? `Confirmed via Cal.com.\n\nWith: ${data.attendeeName} (${data.attendeeEmail})\nTime: ${when}\nNotes: ${data.notes || '—'}`
+      : `The agent could not complete the booking automatically (${result.reason}), so it told them someone from the team would confirm by email. Please reach out.\n\nName: ${data.attendeeName}\nEmail: ${data.attendeeEmail}\nPreferred: ${when}\nNotes: ${data.notes || '—'}`
   });
 
   await supabase.from('producer_activity').insert({
     activity_type: 'meeting_booked', contact_id: contactId,
-    details: { mode: result.mode, time: data.chosenStartTimeIso }
+    details: { mode: result.mode, time: startIso || null }
   });
 
   return { ok: true, mode: result.mode };
 }
 
 async function handleQualifyLead({ contactId, data }) {
-    if (await doneRecently(contactId, 'lead_qualified')) return { ok: true, skipped: 'already_qualified' };
+  if (await doneRecently(contactId, 'lead_qualified')) return { ok: true, skipped: 'already_qualified' };
   const score = scoreLead(data);
 
   await supabase.from('contacts')
@@ -153,24 +173,24 @@ async function handleQualifyLead({ contactId, data }) {
       .catch(e => console.error('HubSpot sync failed:', e));
   }
 
-  const coverage = Array.isArray(data.linesOfBusiness) ? data.linesOfBusiness.join(', ') : (data.linesOfBusiness || '—');
-await sendEmail({
-  to: process.env.PRODUCER_EMAIL,
-  subject: `Qualified lead: ${contact?.company_name || contact?.full_name || ''} (score ${score}/100)`,
-  body: [
-    'The AI agent qualified a new lead.',
-    '',
-    `Score: ${score}/100`,
-    `Contact: ${contact?.full_name || '—'}`,
-    `Email: ${contact?.email || '—'}`,
-    `Phone: ${contact?.phone || data.phone || '—'}`,
-    `Business: ${contact?.company_name || '—'} (${data.businessType || '—'})`,
-    `Employees: ${data.employeeCount ?? '—'}`,
-    `Coverage wanted: ${coverage}`,
-    `Currently insured: ${data.currentlyInsured === false ? 'No' : data.currentlyInsured === true ? 'Yes' : '—'}`,
-    `Contract requires coverage: ${data.hasContractRequirement ? 'Yes' : 'No'}`
-  ].join('\n')
-});
+  const cover = Array.isArray(data.linesOfBusiness) ? data.linesOfBusiness.join(', ') : (data.linesOfBusiness || '—');
+  await sendEmail({
+    to: process.env.PRODUCER_EMAIL,
+    subject: `Qualified lead: ${contact?.company_name || contact?.full_name || ''} (score ${score}/100)`,
+    body: [
+      'The AI agent qualified a new lead.',
+      '',
+      `Score: ${score}/100`,
+      `Contact: ${contact?.full_name || '—'}`,
+      `Email: ${contact?.email || '—'}`,
+      `Phone: ${contact?.phone || data.phone || '—'}`,
+      `Business: ${contact?.company_name || '—'} (${data.businessType || '—'})`,
+      `Employees: ${data.employeeCount ?? '—'}`,
+      `Cover wanted: ${cover}`,
+      `Currently insured: ${data.currentlyInsured === false ? 'No' : data.currentlyInsured === true ? 'Yes' : '—'}`,
+      `Contract requires cover: ${data.hasContractRequirement ? 'Yes' : 'No'}`
+    ].join('\n')
+  });
 
   await supabase.from('producer_activity').insert({
     activity_type: 'lead_qualified', contact_id: contactId, details: { score }

@@ -3,20 +3,28 @@ const { sendEmail } = require('../../lib/gmail');
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
-// `p.days` is the real number of days left, so the wording stays accurate even when a
+// "31 December 2026" from "2026-12-31" (the database date).
+function ukDate(value) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(value || '');
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })
+    .format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))));
+}
+
+// `p.dayText` is built from the real number of days left, so the wording stays accurate even when a
 // policy is picked up a little late (e.g. 75 days out for the "90 day" email).
 const TEMPLATES = {
   90: (p) => ({
-    subject: `Your ${p.carrier_name} policy renews in ${p.days} days`,
-    body: `Hi ${p.full_name}, just a heads-up that your ${p.company_name} policy (#${p.policy_number}) is coming up for renewal on ${p.expiration_date}. No action needed yet — we'll start the renewal review process on our end. Reply here if anything about your business has changed (new locations, equipment, employee count, etc.) since we last talked, since that can affect your renewal terms.`
+    subject: `Your ${p.carrier_name} policy renews in ${p.dayText}`,
+    body: `Hi ${p.full_name}, just a heads-up that your ${p.company_name} policy (#${p.policy_number}) is coming up for renewal on ${p.renewal_date}. No action needed yet — we'll start the renewal review on our side. Reply here if anything about your business has changed (new locations, equipment, vehicles, employee numbers, etc.) since we last spoke, as that can affect your renewal terms.`
   }),
   60: (p) => ({
-    subject: `Renewing your coverage — a few quick questions`,
-    body: `Hi ${p.full_name}, your renewal on policy #${p.policy_number} is ${p.days} days out. To get you the best terms, could you confirm: has revenue, payroll, or your fleet/equipment changed this year? Reply here or call us — we'll have renewal options ready well before your expiration date.`
+    subject: `Renewing your cover — a few quick questions`,
+    body: `Hi ${p.full_name}, your renewal on policy #${p.policy_number} is ${p.dayText} away. To get you the best terms, could you confirm: has your turnover, wageroll, fleet or equipment changed this year? Reply here or call us — we'll have renewal options ready well before your renewal date.`
   }),
   30: (p) => ({
-    subject: `Action needed — your policy renews in ${p.days} days`,
-    body: `Hi ${p.full_name}, your ${p.carrier_name} policy (#${p.policy_number}) expires on ${p.expiration_date} — ${p.days} days from today. To avoid a coverage gap, please confirm your renewal terms with us this week. Call us or reply to this email and we'll get it finalized.`
+    subject: `Action needed — your policy renews in ${p.dayText}`,
+    body: `Hi ${p.full_name}, your ${p.carrier_name} policy (#${p.policy_number}) is due to renew on ${p.renewal_date} — ${p.dayText} from today. To avoid a gap in your cover, please confirm your renewal terms with us this week. Call us or reply to this email and we'll get it finalised.`
   })
 };
 
@@ -79,8 +87,8 @@ module.exports = async (req, res) => {
       company_name: contact.company_name,
       carrier_name: policy.carrier_name,
       policy_number: policy.policy_number,
-      expiration_date: policy.expiration_date,
-      days
+      renewal_date: ukDate(policy.expiration_date),
+      dayText: days === 1 ? '1 day' : `${days} days`
     });
 
     try {
