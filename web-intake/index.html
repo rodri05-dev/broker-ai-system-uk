@@ -27,6 +27,10 @@
   background:var(--ink); color:#fff; border:none; border-radius:2px; cursor:pointer;
 }
 #leadForm button:hover{background:#0d1626;}
+  fieldset.lines{border:none; padding:0; margin:20px 0 0;}
+  fieldset.lines legend{font-family:Arial,Helvetica,sans-serif; font-size:0.85rem; color:#4b5568; padding:0; margin-bottom:6px;}
+  label.check{display:flex; align-items:center; gap:12px; margin:-1px 0 0; padding:12px 14px; min-height:48px; border:1px solid var(--line); background:#fff; font-family:Arial,Helvetica,sans-serif; font-size:1rem; color:var(--ink); cursor:pointer;}
+  #leadForm input[type=checkbox]{width:22px; height:22px; padding:0; margin:0; flex:none;}
   #status{margin-top:16px; font-family:Arial,Helvetica,sans-serif; font-size:0.9rem;}
   footer{font-family:Arial,sans-serif;font-size:0.8rem;color:#888;margin-top:40px;}
   footer a{color:#888;}
@@ -52,16 +56,16 @@
     <label for="businessType">What does the business do?</label>
     <input id="businessType" placeholder="e.g. building contractor, haulage, restaurant" required>
 
-    <label for="lines">Cover you're looking for (hold Ctrl to pick more than one)</label>
-    <select id="lines" multiple size="7">
-      <option value="Employers Liability">Employers' Liability</option>
-      <option value="Public Liability">Public Liability</option>
-      <option value="Professional Indemnity">Professional Indemnity</option>
-      <option value="Commercial Motor and Fleet">Commercial Motor / Fleet</option>
-      <option value="Contractors All Risks">Contractors' All Risks</option>
-      <option value="Commercial Property">Commercial Property</option>
-      <option value="Cyber">Cyber</option>
-    </select>
+    <fieldset class="lines">
+      <legend>Cover you're looking for (tick all that apply)</legend>
+      <label class="check"><input type="checkbox" name="lines" value="Employers Liability"> Employers' Liability</label>
+      <label class="check"><input type="checkbox" name="lines" value="Public Liability"> Public Liability</label>
+      <label class="check"><input type="checkbox" name="lines" value="Professional Indemnity"> Professional Indemnity</label>
+      <label class="check"><input type="checkbox" name="lines" value="Commercial Motor and Fleet"> Commercial Motor / Fleet</label>
+      <label class="check"><input type="checkbox" name="lines" value="Contractors All Risks"> Contractors' All Risks</label>
+      <label class="check"><input type="checkbox" name="lines" value="Commercial Property"> Commercial Property</label>
+      <label class="check"><input type="checkbox" name="lines" value="Cyber"> Cyber</label>
+    </fieldset>
 
     <label for="notes">Anything else we should know?</label>
     <textarea id="notes" rows="3"></textarea>
@@ -74,7 +78,7 @@
 <script>
 document.getElementById('leadForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const lines = Array.from(document.getElementById('lines').selectedOptions).map(o => o.value);
+  const lines = Array.from(document.querySelectorAll('input[name="lines"]:checked')).map(o => o.value);
   const payload = {
     companyName: document.getElementById('company').value,
     fullName: document.getElementById('name').value,
