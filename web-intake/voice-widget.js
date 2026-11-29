@@ -8,20 +8,21 @@
     #aiv-btn{position:fixed;bottom:20px;right:88px;height:56px;padding:0 22px;border:none;border-radius:28px;
       background:#152238;color:#fff;font:600 14px/1 Arial,Helvetica,sans-serif;cursor:pointer;
       box-shadow:0 4px 16px rgba(0,0,0,.2);z-index:9998;}
-    #aiv-panel{position:fixed;bottom:88px;right:20px;width:340px;background:#fff;border-radius:10px;
+    #aiv-panel{position:fixed;bottom:88px;right:20px;width:290px;max-width:calc(100vw - 40px);background:#fff;border-radius:10px;
       box-shadow:0 8px 32px rgba(0,0,0,.25);display:none;flex-direction:column;overflow:hidden;
       font-family:Arial,Helvetica,sans-serif;z-index:9998;}
     #aiv-panel.open{display:flex;}
-    #aiv-head{background:#152238;color:#fff;padding:14px 16px;font-size:.95rem;display:flex;
+    #aiv-head{background:#152238;color:#fff;padding:12px 14px;font-size:.9rem;display:flex;
       justify-content:space-between;align-items:center;}
     #aiv-head button{background:none;border:none;color:#fff;font-size:18px;cursor:pointer;line-height:1;}
-    #aiv-orb{height:96px;display:flex;align-items:center;justify-content:center;}
-    #aiv-orb div{width:54px;height:54px;border-radius:50%;background:#152238;transition:transform .15s;}
+    #aiv-orb{height:64px;display:flex;align-items:center;justify-content:center;}
+    #aiv-orb div{width:36px;height:36px;border-radius:50%;background:#152238;transition:transform .15s;}
     #aiv-orb.live div{background:#3c6e47;animation:aivp 1.1s ease-in-out infinite;}
     #aiv-orb.think div{background:#b3782c;animation:aivp .6s ease-in-out infinite;}
     @keyframes aivp{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
-    #aiv-status{text-align:center;font-size:.8rem;color:#6b7688;padding-bottom:10px;}
-    #aiv-log{max-height:190px;overflow-y:auto;padding:10px 14px 16px;font-size:.85rem;line-height:1.45;}
+    #aiv-status{text-align:center;font-size:.78rem;color:#6b7688;padding:0 14px 10px;}
+    #aiv-log{max-height:150px;overflow-y:auto;padding:0 12px 12px;font-size:.84rem;line-height:1.45;}
+    #aiv-log:empty{padding:0;}
     .aiv-m{margin-bottom:8px;padding:7px 11px;border-radius:12px;max-width:88%;}
     .aiv-m.you{background:#152238;color:#fff;margin-left:auto;}
     .aiv-m.bot{background:#f0eee8;color:#152238;}
@@ -38,7 +39,7 @@
   panel.innerHTML = `
     <div id="aiv-head"><span>Talk about your business insurance</span><button id="aiv-x">✕</button></div>
     <div id="aiv-orb"><div></div></div>
-    <div id="aiv-status">Click the button to start</div>
+    <div id="aiv-status">You are talking to an AI assistant. Press "Talk to us" to start.</div>
     <div id="aiv-log"></div>`;
   document.body.appendChild(panel);
 
@@ -62,7 +63,14 @@
     log.scrollTop = log.scrollHeight;
   }
 
-    async function startCall() {
+  // Only one panel at a time: starting a call closes the chat, and opening the chat closes the call.
+  function closeChat() {
+    const chat = document.getElementById('ai-chat-panel');
+    if (chat) chat.classList.remove('open');
+  }
+
+  async function startCall() {
+    closeChat();
     panel.classList.add('open');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -75,7 +83,7 @@
     btn.textContent = '■ End';
     panel.classList.add('open');
     if (!log.children.length) {
-      const greeting = "Hi — what can I help you with? A new quote, a certificate of insurance, or a renewal question?";
+      const greeting = "Hi, I am an AI assistant. What can I help you with? A new quote, a certificate of insurance, or a renewal question?";
       say(greeting, 'bot');
       speak(greeting, null, listen);
     } else {
@@ -199,6 +207,13 @@
     u.onerror = onDone;
     window.speechSynthesis.speak(u);
   }
+
+  document.addEventListener('click', e => {
+    if (e.target && e.target.closest && e.target.closest('#ai-chat-bubble') && (active || panel.classList.contains('open'))) {
+      endCall();
+      panel.classList.remove('open');
+    }
+  });
 
   btn.addEventListener('click', () => (active ? endCall() : startCall()));
   panel.querySelector('#aiv-x').addEventListener('click', () => { endCall(); panel.classList.remove('open'); });
