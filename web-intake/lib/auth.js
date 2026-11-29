@@ -1,5 +1,6 @@
-// Who may open the owner-only pages and jobs (/api/mail/..., manual runs): whoever knows CRON_CHECK_SECRET,
-// sent either as "Authorization: Bearer ..." or as ?secret=... in the address.
+// Who may open the owner-only pages and jobs (/api/mail/..., manual runs): whoever knows CRON_CHECK_SECRET
+// (the schedule on cron-job.org uses it) or the dashboard token (the Mail tools buttons on the dashboard use it).
+// It is sent either as "Authorization: Bearer ..." or as ?secret=... in the address.
 const crypto = require('crypto');
 
 function same(a, b) {
@@ -9,12 +10,14 @@ function same(a, b) {
 }
 
 function isCronAuthorized(req) {
-  const expected = process.env.CRON_CHECK_SECRET;
-  if (!expected) return false;                                    // never let "undefined" match "undefined"
+  const allowed = [process.env.CRON_CHECK_SECRET, process.env.DASHBOARD_ACCESS_TOKEN].filter(Boolean);
+  if (!allowed.length) return false;                              // never let "undefined" match "undefined"
   const bearer = String((req.headers && req.headers.authorization) || '');
-  const viaHeader = bearer.startsWith('Bearer ') && same(bearer.slice(7), expected);
-  const viaQuery = Boolean(req.query) && typeof req.query.secret === 'string' && same(req.query.secret, expected);
-  return viaHeader || viaQuery;
+  const given = [
+    bearer.startsWith('Bearer ') ? bearer.slice(7) : '',
+    req.query && typeof req.query.secret === 'string' ? req.query.secret : ''
+  ].filter(Boolean);
+  return given.some(g => allowed.some(a => same(g, a)));
 }
 
 module.exports = { isCronAuthorized };

@@ -32,6 +32,8 @@
   #aiLine.warn, #mailLine.warn{color:var(--amber); font-weight:bold;}
   #mailLine.bad{color:#a02c2c; font-weight:bold;}
   a.review{margin-left:8px; font-size:0.8rem; color:var(--ink);}
+  a.tool{color:var(--ink); font-weight:bold; text-decoration:underline;}
+  .wide{grid-column:1 / -1;}
 </style>
 </head>
 <body>
@@ -57,6 +59,7 @@
     <div class="card"><h2>Pipeline (new &amp; qualified)</h2><div id="pipelineList"></div></div>
     <div class="card"><h2>Renewals — next 90 days</h2><div id="renewalsList"></div></div>
     <div class="card"><h2>Recent conversations</h2><div id="convoList"></div></div>
+    <div class="card wide"><h2>Mail tools (owner only)</h2><div id="mailTools"></div></div>
   </div>
 </main>
 
@@ -134,9 +137,24 @@ async function load() {
     mailEl.style.display = 'block';
     if (mail.status === 'connected') { mailEl.className = ''; mailEl.textContent = `Mail: Outlook (${mail.address}) connected`; }
     else { mailEl.className = 'bad'; mailEl.textContent = mail.status === 'needs_reconnect' ? 'Mail: reconnect needed (open /api/mail/connect)' : 'Mail: Outlook is not connected yet'; }
+  } else if (mail && mail.provider === 'gmail') {
+    mailEl.style.display = 'block'; mailEl.className = '';
+    mailEl.textContent = `Mail: sending through Gmail${mail.address ? ` (${mail.address})` : ''}`;
   } else {
     mailEl.style.display = 'none';
   }
+
+  // Buttons for the owner: they carry the dashboard token, so nothing has to be typed.
+  const t = encodeURIComponent(token);
+  document.getElementById('mailTools').innerHTML = `
+    <div class="row"><a class="tool" href="/api/mail/connect?secret=${t}" target="_blank" rel="noopener">1. Connect Outlook</a>
+      <div class="muted">Sign in with the mailbox. You do this once.</div></div>
+    <div class="row"><a class="tool" href="/api/mail/status?secret=${t}" target="_blank" rel="noopener">2. Check the connection</a>
+      <div class="muted">A page of text opens. It should start with {"connected":true</div></div>
+    <div class="row"><a class="tool" href="/api/mail/test?secret=${t}" target="_blank" rel="noopener">3. Send a test email</a>
+      <div class="muted">Sends one test email to the connected mailbox. The page should show "ok":true</div></div>
+    <div class="row"><a class="tool" href="/api/cron/check-email?secret=${t}" target="_blank" rel="noopener">4. Check the inbox now</a>
+      <div class="muted">Turns unread emails in the mailbox into leads. Not needed for the first test.</div></div>`;
 
   document.getElementById('callsList').innerHTML = (data.recentCalls || []).map(c => `
     <div class="row">

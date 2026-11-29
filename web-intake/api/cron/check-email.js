@@ -1,11 +1,15 @@
 const { processUnreadEmails, mailboxAddress, provider } = require('../../lib/mail');
 const { createLead } = require('../../lib/create-lead');
+const { isCronAuthorized } = require('../../lib/auth');
 
 module.exports = async (req, res) => {
-  const expected = process.env.CRON_CHECK_SECRET;
-  const viaHeader = Boolean(expected) && req.headers.authorization === `Bearer ${expected}`;
-  const viaBrowser = Boolean(expected) && Boolean(req.query) && req.query.secret === expected;
-  if (!viaHeader && !viaBrowser) return res.status(401).json({ error: 'unauthorized' });
+  if (!isCronAuthorized(req)) return res.status(401).json({ error: 'unauthorized' });
+
+  // MAIL_READ_INBOX=off: Outlook is used for SENDING only. The inbox is never read, so a mailbox shared with
+  // another system (for example during tests) cannot have its mail taken. Gmail reading is not affected.
+  if (provider() === 'graph' && /^(off|0|false|no)$/i.test(String(process.env.MAIL_READ_INBOX || '').trim())) {
+    return res.status(200).json({ mailProvider: 'graph', checked: 0, processed: 0, note: 'Reading the Outlook inbox is switched off (MAIL_READ_INBOX=off). Nothing was read.' });
+  }
 
   const ownAddress = (await mailboxAddress()).toLowerCase();
   const processed = [];
