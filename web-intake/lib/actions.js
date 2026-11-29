@@ -2,7 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const { fillCoiPdf, storeDraftCoi } = require('./coi');
 const { bookMeeting } = require('./booking');
 const { scoreLead } = require('./qualify');
-const { sendEmail } = require('./gmail');
+const { sendEmail } = require('./mail');
 const { createOrUpdateContact } = require('./hubspot');
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);

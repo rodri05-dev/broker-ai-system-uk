@@ -28,8 +28,9 @@
   .tag.ok{background:#e1efe4; color:var(--ok);}
   .score{font-weight:bold;}
   .muted{color:#6b7688; font-size:0.78rem; margin-top:2px;}
-  #aiLine{font-size:0.8rem; color:#6b7688; display:none;}
-  #aiLine.warn{color:var(--amber); font-weight:bold;}
+  #aiLine, #mailLine{font-size:0.8rem; color:#6b7688; display:none;}
+  #aiLine.warn, #mailLine.warn{color:var(--amber); font-weight:bold;}
+  #mailLine.bad{color:#a02c2c; font-weight:bold;}
   a.review{margin-left:8px; font-size:0.8rem; color:var(--ink);}
 </style>
 </head>
@@ -45,6 +46,7 @@
   <div class="toolbar">
     <h1>Today's pipeline</h1>
     <div id="aiLine"></div>
+    <div id="mailLine"></div>
     <button class="refresh" onclick="load()">Refresh</button>
   </div>
 </header>
@@ -123,6 +125,17 @@ async function load() {
       (ai.failures ? ` · ${ai.failures} failed` : '');
   } else {
     aiEl.style.display = 'none';
+  }
+
+  // Which mailbox sends and reads the emails, and is it working?
+  const mailEl = document.getElementById('mailLine');
+  const mail = data.mail;
+  if (mail && mail.provider === 'graph') {
+    mailEl.style.display = 'block';
+    if (mail.status === 'connected') { mailEl.className = ''; mailEl.textContent = `Mail: Outlook (${mail.address}) connected`; }
+    else { mailEl.className = 'bad'; mailEl.textContent = mail.status === 'needs_reconnect' ? 'Mail: reconnect needed (open /api/mail/connect)' : 'Mail: Outlook is not connected yet'; }
+  } else {
+    mailEl.style.display = 'none';
   }
 
   document.getElementById('callsList').innerHTML = (data.recentCalls || []).map(c => `

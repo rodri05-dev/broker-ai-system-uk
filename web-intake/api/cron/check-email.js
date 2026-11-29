@@ -1,4 +1,4 @@
-const { processUnreadEmails } = require('../../lib/gmail');
+const { processUnreadEmails, mailboxAddress, provider } = require('../../lib/mail');
 const { createLead } = require('../../lib/create-lead');
 
 module.exports = async (req, res) => {
@@ -7,7 +7,7 @@ module.exports = async (req, res) => {
   const viaBrowser = Boolean(expected) && Boolean(req.query) && req.query.secret === expected;
   if (!viaHeader && !viaBrowser) return res.status(401).json({ error: 'unauthorized' });
 
-  const ownAddress = (process.env.GMAIL_ADDRESS || '').toLowerCase();
+  const ownAddress = (await mailboxAddress()).toLowerCase();
   const processed = [];
   const skipped = [];
   const failed = [];
@@ -40,12 +40,14 @@ module.exports = async (req, res) => {
     }, { budgetMs: Number(process.env.CHECK_EMAIL_BUDGET_MS) || 20000 });
 
     res.status(200).json({
+      mailProvider: provider(),
       checked: result.checked,
       processed: processed.length,
       details: processed,
       skipped,
       failed,
       ranOutOfTime: result.ranOutOfTime,
+      ...(result.skipped ? { note: result.skipped } : {}),
       timings: result.timings
     });
   } catch (e) {

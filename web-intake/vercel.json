@@ -1,6 +1,7 @@
 {
   "functions": {
     "api/*.js": { "maxDuration": 30 },
+    "api/mail/*.js": { "maxDuration": 30 },
     "api/voice-web/*.js": { "maxDuration": 60 },
     "api/cron/*.js": { "maxDuration": 60 }
   },

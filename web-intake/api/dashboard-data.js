@@ -1,5 +1,6 @@
 const { createClient } = require('@supabase/supabase-js');
 const { usageSummary } = require('../lib/aiusage');
+const { mailStatus } = require('../lib/mail');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 module.exports = async (req, res) => {
@@ -17,14 +18,16 @@ module.exports = async (req, res) => {
       { data: renewals, error: renewalsError },
       { data: pendingCois, error: coiError },
       { data: conversations, error: conversationsError },
-      aiToday
+      aiToday,
+      mail
     ] = await Promise.all([
       supabase.from('calls').select('*, contacts(company_name)').order('started_at', { ascending: false }).limit(15),
       supabase.from('contacts').select('id, company_name, full_name, status, qualification_score, business_type').order('updated_at', { ascending: false }).limit(50),
       supabase.from('policies').select('*, contacts(company_name, email, phone)').gte('expiration_date', new Date().toISOString().slice(0, 10)).order('expiration_date', { ascending: true }).limit(20),
       supabase.from('coi_requests').select('*, contacts(company_name)').eq('status', 'pending_review').order('created_at', { ascending: false }),
       supabase.from('chat_sessions').select('id, channel, intent, status, updated_at, contacts(company_name, full_name)').order('updated_at', { ascending: false }).limit(15),
-      usageSummary()          // today's AI use; null if it cannot be read, so it can never break the dashboard
+      usageSummary(),         // today's AI use; null if it cannot be read, so it can never break the dashboard
+      mailStatus()            // is the mailbox working? null if it cannot be read
     ]);
 
     // One table having a bad day shouldn't blank the whole dashboard — log it and still
@@ -40,7 +43,8 @@ module.exports = async (req, res) => {
       renewals: renewals || [],
       pendingCois: pendingCois || [],
       conversations: conversations || [],
-      aiToday: aiToday || null
+      aiToday: aiToday || null,
+      mail: mail || null
     });
   } catch (e) {
     console.error('dashboard-data failed:', e);
