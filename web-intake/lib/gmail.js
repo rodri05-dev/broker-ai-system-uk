@@ -28,6 +28,17 @@ function getImapClient() {
 const TIMEOUT = Symbol('timeout');
 class OutOfTime extends Error {}
 
+// Marketing mails, newsletters, mailing lists and automatic replies announce themselves in their headers.
+// A real person writing to the broker does not have these, so they are never treated as leads.
+const BULK_HEADERS = ['list-unsubscribe', 'list-id', 'precedence', 'auto-submitted'];
+function isBulkHeaders(headers) {
+  const h = headers ? headers.toString('utf8') : '';
+  return /^list-unsubscribe:/im.test(h)
+    || /^list-id:/im.test(h)
+    || /^precedence:\s*(bulk|junk|list)/im.test(h)
+    || /^auto-submitted:\s*(?!no\b)\S/im.test(h);
+}
+
 // Races a promise against a deadline. Out of time -> resolves TIMEOUT.
 // Real errors still reject so the caller can see them (the old version turned every error into a
 // fake "timeout", which hid the actual problem). A failure that lands after the race is over is
@@ -96,7 +107,7 @@ async function processUnreadEmails(handler, { sinceDays = 1, maxMessages = 5, bu
     const messages = [];
     if (uids.length) {
       await step('fetch', 'fetchMs', (async () => {
-        for await (const msg of client.fetch(uids.join(','), { envelope: true }, { uid: true })) messages.push(msg);
+        for await (const msg of client.fetch(uids.join(','), { envelope: true, headers: BULK_HEADERS }, { uid: true })) messages.push(msg);
       })());
     }
 
@@ -109,7 +120,8 @@ async function processUnreadEmails(handler, { sinceDays = 1, maxMessages = 5, bu
         fullName: env.from?.[0]?.name || '',
         email: env.from?.[0]?.address || '',
         subject: env.subject || '',
-        snippet: ''
+        snippet: '',
+        bulk: isBulkHeaders(msg.headers)
       };
       console.log(`check-email: [${checked}] from ${email.email || 'unknown'} - "${email.subject}"`);
 

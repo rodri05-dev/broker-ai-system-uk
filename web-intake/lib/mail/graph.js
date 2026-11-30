@@ -139,7 +139,7 @@ function shape(m) {
       .map(s => s.toLowerCase()).filter(s => s.includes('@')),
     subject: m.subject || '', text: String((m.body && m.body.content) || '').trim(), date: m.receivedDateTime || new Date().toISOString(),
     hasAttachments: !!m.hasAttachments,
-    headers: { autoSubmitted: h['auto-submitted'] || '', precedence: h.precedence || '', xAutoreply: h['x-autoreply'] || h['x-autorespond'] || '' }
+    headers: { autoSubmitted: h['auto-submitted'] || '', precedence: h.precedence || '', xAutoreply: h['x-autoreply'] || h['x-autorespond'] || '', listUnsubscribe: h['list-unsubscribe'] || '' }
   };
 }
 

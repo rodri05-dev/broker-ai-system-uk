@@ -12,6 +12,13 @@ module.exports = async (req, res) => {
   }
 
   const ownAddress = (await mailboxAddress()).toLowerCase();
+  // LEAD_IGNORE_SENDERS = addresses or domains that are never leads, separated by commas (for example: hubspot.com,news@shop.co.uk)
+  const ignored = String(process.env.LEAD_IGNORE_SENDERS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const isIgnoredSender = address => {
+    const a = String(address || '').toLowerCase();
+    const domain = a.split('@')[1] || '';
+    return ignored.some(i => a === i || domain === i || domain.endsWith(`.${i}`));
+  };
   const processed = [];
   const skipped = [];
   const failed = [];
@@ -26,6 +33,16 @@ module.exports = async (req, res) => {
       // "lead" on every run it stays unread -- mark it read and move on instead.
       if (/no-?reply|mailer-daemon|notifications?@|calendar-notification|accounts\.google\.com/i.test(email.email)) {
         skipped.push({ from: email.email, subject: email.subject, reason: 'system sender' });
+        return true;
+      }
+
+      // Newsletters and marketing emails are not leads, and neither is anything on the ignore list.
+      if (email.bulk) {
+        skipped.push({ from: email.email, subject: email.subject, reason: 'newsletter or marketing email' });
+        return true;
+      }
+      if (isIgnoredSender(email.email)) {
+        skipped.push({ from: email.email, subject: email.subject, reason: 'on the ignore list' });
         return true;
       }
 

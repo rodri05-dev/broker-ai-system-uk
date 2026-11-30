@@ -80,7 +80,10 @@ async function processUnreadGraph(handler, { sinceDays = 1, maxMessages = 5, bud
       if (Date.now() > deadline) { result.ranOutOfTime = true; break; }
       result.checked++;
       const addr = m.from.address;
-      const email = { id: m.graphMessageId, fullName: m.from.name || '', email: addr, subject: m.subject, snippet: m.text.slice(0, 500) };
+      const email = {
+        id: m.graphMessageId, fullName: m.from.name || '', email: addr, subject: m.subject, snippet: m.text.slice(0, 500),
+        bulk: Boolean(m.headers.listUnsubscribe) || /bulk|junk|list/i.test(m.headers.precedence)    // newsletters and marketing mail
+      };
 
       // Never leads: our own mail, delivery-failure notices, and automatic replies (out of office and the like).
       const auto = (m.headers.autoSubmitted && !/^no$/i.test(m.headers.autoSubmitted)) || /bulk|junk|list/i.test(m.headers.precedence) || Boolean(m.headers.xAutoreply);
