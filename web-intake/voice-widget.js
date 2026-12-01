@@ -1,5 +1,9 @@
 (function () {
-  const ENDPOINT = window.AI_VOICE_ENDPOINT || '/api/voice-web/turn';
+  // Where this script was loaded from. On a client's website this is OUR address, so the voice agent talks to us
+  // and not to the client's own server. On our own site it is the same address as before.
+  const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
+  const BASE = SCRIPT_SRC ? new URL(SCRIPT_SRC).origin : '';
+  const ENDPOINT = window.AI_VOICE_ENDPOINT || `${BASE}/api/voice-web/turn`;
   const token = localStorage.getItem('aiVoiceSession') || crypto.randomUUID();
   localStorage.setItem('aiVoiceSession', token);
 
@@ -178,8 +182,11 @@
       });
       data = await res.json();
     } catch {
-      setStatus('Connection problem — try again');
-      return listen();
+      // Say so in the panel and stop, instead of looping silently.
+      say("Sorry, I couldn't connect just now. Please use the contact form and we'll get straight back to you.", 'bot');
+      endCall();
+      setStatus('Connection problem');
+      return;
     }
 
     if (data.empty && !data.transcript) return listen();

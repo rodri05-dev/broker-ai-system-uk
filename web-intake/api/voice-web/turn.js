@@ -1,6 +1,7 @@
 const { groqTranscribe, groqSpeak } = require('../../lib/groq');
 const { getOrCreateSession, runAgentTurn } = require('../../lib/agent');
 const { allow, clientKey } = require('../../lib/ratelimit');
+const { cors } = require('../../lib/cors');
 
 const EXT = {
   'audio/webm': 'audio.webm', 'audio/ogg': 'audio.ogg',
@@ -8,6 +9,7 @@ const EXT = {
 };
 
 module.exports = async (req, res) => {
+  if (cors(req, res)) return;
   // GET ?text=... lets you test the whole agent from a browser address bar, no mic needed.
   const isGet = req.method === 'GET';
   if (!isGet && req.method !== 'POST') return res.status(405).end();

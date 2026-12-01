@@ -1,4 +1,9 @@
 (function () {
+  // Where this script was loaded from. On a client's website this is OUR address, so the chat talks to us
+  // and not to the client's own server. On our own site it is the same address as before.
+  const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
+  const BASE = SCRIPT_SRC ? new URL(SCRIPT_SRC).origin : '';
+
   const sessionToken = localStorage.getItem('chatSession') || crypto.randomUUID();
   localStorage.setItem('chatSession', sessionToken);
 
@@ -7,7 +12,7 @@
     #ai-chat-bubble{position:fixed;bottom:20px;right:20px;width:56px;height:56px;border-radius:50%;
       background:#152238;color:#fff;display:flex;align-items:center;justify-content:center;
       cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.2);font-family:Arial,sans-serif;font-size:24px;z-index:9999;}
-    #ai-chat-panel{position:fixed;bottom:88px;right:20px;width:340px;max-height:460px;background:#fff;
+    #ai-chat-panel{position:fixed;bottom:88px;right:20px;width:340px;max-width:calc(100vw - 40px);max-height:460px;background:#fff;
       border-radius:8px;box-shadow:0 8px 32px rgba(0,0,0,.25);display:none;flex-direction:column;
       overflow:hidden;font-family:Arial,sans-serif;z-index:9999;}
     #ai-chat-panel.open{display:flex;}
@@ -56,7 +61,7 @@
   bubble.addEventListener('click', () => {
     panel.classList.toggle('open');
     if (panel.classList.contains('open') && log.children.length === 0) {
-      addMsg("Hi — what can I help you with? (New quote, certificate of insurance, or a renewal question?)", 'bot');
+      addMsg("Hi, I'm an AI assistant. What can I help you with? (New quote, certificate of insurance, or a renewal question?)", 'bot');
     }
   });
 
@@ -65,13 +70,17 @@
     if (!text) return;
     addMsg(text, 'user');
     input.value = '';
-    const res = await fetch(window.AI_CHAT_ENDPOINT || '/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionToken, message: text })
-    });
-    const data = await res.json();
-    addMsg(data.reply, 'bot');
+    try {
+      const res = await fetch(window.AI_CHAT_ENDPOINT || `${BASE}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionToken, message: text })
+      });
+      const data = await res.json();
+      addMsg(data.reply || "Sorry, something went wrong. Please try the contact form.", 'bot');
+    } catch (err) {
+      addMsg("Sorry, I couldn't connect just now. Please use the contact form and we'll get straight back to you.", 'bot');
+    }
   }
 
   sendBtn.addEventListener('click', send);

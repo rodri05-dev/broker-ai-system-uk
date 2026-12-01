@@ -1,7 +1,9 @@
 const { getOrCreateSession, runAgentTurn } = require('../lib/agent');
 const { allow, clientKey } = require('../lib/ratelimit');
+const { cors } = require('../lib/cors');
 
 module.exports = async (req, res) => {
+  if (cors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).end();
   const { sessionToken, message } = req.body || {};
   if (!sessionToken || !message) return res.status(400).json({ error: 'missing fields' });

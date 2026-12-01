@@ -59,7 +59,7 @@
     <div class="card"><h2>Pipeline (new &amp; qualified)</h2><div id="pipelineList"></div></div>
     <div class="card"><h2>Renewals — next 90 days</h2><div id="renewalsList"></div></div>
     <div class="card"><h2>Recent conversations</h2><div id="convoList"></div></div>
-    <div class="card wide"><h2>Mail tools (owner only)</h2><div id="mailTools"></div></div>
+    <div class="card wide" id="mailToolsCard" style="display:none"><h2>Mail tools (owner only)</h2><div id="mailTools"></div></div>
   </div>
 </main>
 
@@ -130,13 +130,22 @@ async function load() {
     aiEl.style.display = 'none';
   }
 
+  // The owner opens the dashboard with #owner on the end of the address. Clients never see the Mail tools.
+  const isOwner = location.hash === '#owner';
+  document.getElementById('mailToolsCard').style.display = isOwner ? '' : 'none';
+
   // Which mailbox sends and reads the emails, and is it working?
   const mailEl = document.getElementById('mailLine');
   const mail = data.mail;
   if (mail && mail.provider === 'graph') {
     mailEl.style.display = 'block';
     if (mail.status === 'connected') { mailEl.className = ''; mailEl.textContent = `Mail: Outlook (${mail.address}) connected`; }
-    else { mailEl.className = 'bad'; mailEl.textContent = mail.status === 'needs_reconnect' ? 'Mail: reconnect needed (open /api/mail/connect)' : 'Mail: Outlook is not connected yet'; }
+    else {
+      mailEl.className = 'bad';
+      mailEl.textContent = mail.status === 'needs_reconnect'
+        ? (isOwner ? 'Mail: reconnect needed (use Mail tools, button 1)' : 'Mail: reconnect needed. Please contact the person who set up your system.')
+        : 'Mail: Outlook is not connected yet';
+    }
   } else if (mail && mail.provider === 'gmail') {
     mailEl.style.display = 'block'; mailEl.className = '';
     mailEl.textContent = `Mail: sending through Gmail${mail.address ? ` (${mail.address})` : ''}`;
