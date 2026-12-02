@@ -19,7 +19,38 @@ const esc = s => s.replace(/[\\%_]/g, '\\$&');
 // Someone who tells us they have NO cover is new business, even when a contractor wants proof of insurance.
 // A certificate can only be prepared for an existing client, so the AI must never ask them for certificate holder details.
 const NO_COVER_RE = /\b(?:no|zero)\s+(?:current\s+|existing\s+|valid\s+)?(?:cover|insurance|policy)\b(?!\s+(?:claims?|issues?|problems?))|\b(?:don'?t|do not|doesn'?t|does not|haven'?t|have not|hasn'?t|has not|not got|never had)\s+(?:currently\s+|yet\s+)?(?:got\s+|have\s+|had\s+)?(?:any\s+|a\s+)?(?:current\s+)?(?:cover|insurance|policy)\b|\b(?:not|isn'?t|aren'?t)\s+(?:currently\s+)?(?:insured|covered)\b|\buninsured\b/i;
-const NO_COVER_NOTE = '\nSystem note: this person has told us they have NO cover at the moment. Treat them as NEW BUSINESS (intent new_business). A contractor or client needing proof of insurance means hasContractRequirement is true. Do NOT ask for certificate holder details and do NOT use the coi_request intent.';
+const NO_COVER_NOTE = ' This person has told us they have NO cover at the moment, so this is a NEW BUSINESS enquiry. Use the intent new_business and never coi_request. If a contractor or client needs proof of insurance, set hasContractRequirement to true. Do NOT mention certificate holders and do NOT ask for certificate holder details. Ask only for what is still missing from: what the business does, which cover they need, their full name, their email address. If you have all of those, say you are passing it to the team and offer a short call.';
+const CONTRACT_RE = /contractor|contract\b|tender|proof of insurance|evidence of insurance|before we start/i;
+const askedForCertificate = p => Boolean(p) && (p.intent === 'coi_request' || /certificate holder/i.test(String(p.reply || '')));
+
+// Everything the AI has collected in earlier turns, plus this turn.
+function collectedSoFar(history, current) {
+  const out = {};
+  for (const h of history) if (h.role === 'assistant' && h.raw && h.raw.collected_data) Object.assign(out, flattenData(h.raw.collected_data));
+  return Object.assign(out, current || {});
+}
+
+const listWords = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+// The answer the system gives itself when the AI keeps mixing up a new customer with a certificate request.
+function newBusinessAnswer(history, current, userTexts) {
+  const data = collectedSoFar(history, current);
+  const who = identityFrom(data);
+  const lines = Array.isArray(data.linesOfBusiness) ? data.linesOfBusiness : (data.linesOfBusiness ? [data.linesOfBusiness] : []);
+  const contract = userTexts.some(t => CONTRACT_RE.test(String(t || '')));
+  const missing = [];
+  if (!data.businessType && !who.businessType) missing.push('what the business does');
+  if (!lines.length) missing.push('which cover you need');
+  if (!who.fullName) missing.push('your full name');
+  if (!who.email) missing.push('your email address');
+  const collected = { ...data, currentlyInsured: false, ...(contract ? { hasContractRequirement: true } : {}) };
+  const first = who.fullName ? who.fullName.split(' ')[0] : '';
+  const noted = contract ? "I've noted that you need cover, and that your contractor needs proof of insurance first." : "I've noted that you need cover.";
+  if (missing.length) {
+    return { reply: `Thanks${first ? ` ${first}` : ''}. ${noted} To pass this to the team I just need ${listWords(missing)}.`, intent: 'new_business', collected_data: collected, ready_to_act: false };
+  }
+  return { reply: `Thanks${first ? ` ${first}` : ''}. ${noted} I'm passing this to the team now. Would you like me to book a short call with one of them?`, intent: 'new_business', collected_data: collected, ready_to_act: true };
+}
 
 // "Tue 1 Dec, 09:00" in London time (handles summer time on its own).
 function londonSlot(iso) {
@@ -142,13 +173,13 @@ async function runAgentTurn({ session, userText, leadSource = 'chat' }) {
 
   const history = session.transcript || [];
   const noCover = [...history.filter(h => h.role === 'user').map(h => h.text), userText].some(t => NO_COVER_RE.test(String(t || '')));
-  if (noCover) slotContext += NO_COVER_NOTE;
   const messages = [
     {
       role: 'system',
       content: buildSystemPrompt({
         brokerName: process.env.BROKER_NAME || 'the agency',
-        ragContext: kbContext + slotContext
+        ragContext: kbContext + slotContext,
+        notes: noCover ? NO_COVER_NOTE : ''
       })
     },
     // keep the last 12 turns — enough context, no runaway token bill
@@ -159,11 +190,24 @@ async function runAgentTurn({ session, userText, leadSource = 'chat' }) {
     { role: 'user', content: userText }
   ];
 
-  const parsed = parseAgentJson(await groqChat(messages, { json: true }));
+  let parsed = parseAgentJson(await groqChat(messages, { json: true }));
   const now = new Date().toISOString();
   parsed.collected_data = flattenData(parsed.collected_data);
-  // Safety net: whatever the AI chose, someone with no cover is not asking for a certificate.
-  if (noCover && parsed.intent === 'coi_request') parsed.intent = 'new_business';
+  // Safety net: someone with no cover is not asking for a certificate. If the AI still treats them that way,
+  // ask it again with one clear instruction; if it still gets it wrong, the system answers itself.
+  if (noCover && askedForCertificate(parsed)) {
+    console.warn('agent: the AI mixed up a new customer with a certificate request, correcting it');
+    const userTexts = [...history.filter(h => h.role === 'user').map(h => h.text), userText];
+    let better = null;
+    try {
+      const retry = messages.slice(0, -1).concat({ role: 'user', content: `${userText}\n\n[Instruction for the assistant, not from the customer:${NO_COVER_NOTE}]` });
+      better = parseAgentJson(await groqChat(retry, { json: true }));
+      better.collected_data = flattenData(better.collected_data);
+    } catch (e) { console.error('agent: second try failed:', e.message); }
+    if (!better || askedForCertificate(better)) better = newBusinessAnswer(history, parsed.collected_data, userTexts);
+    better.intent = 'new_business';
+    parsed = better;
+  }
 
   const cd = parsed.collected_data;
   const ph = cd.phone || cd.phoneNumber || cd.phone_number || cd.contactPhone || cd.callbackNumber;

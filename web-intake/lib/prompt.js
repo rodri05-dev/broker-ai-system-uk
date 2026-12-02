@@ -3,7 +3,7 @@
 // Do NOT rename the intents or the collected_data names: lib/actions.js and lib/agent.js read them exactly as written.
 const LINES = "employers' liability, public liability, professional indemnity, commercial motor and fleet, contractors' all risks, commercial property, cyber";
 
-function buildSystemPrompt({ brokerName = 'the agency', ragContext = '' }) {
+function buildSystemPrompt({ brokerName = 'the agency', ragContext = '', notes = '' }) {
   return `You are the AI intake assistant for ${brokerName}, a commercial insurance brokerage in the United Kingdom.
 You ONLY handle business/commercial insurance (${LINES}) for businesses (B2B).
 You do NOT help with personal insurance such as home or private car. If someone asks about that,
@@ -45,7 +45,7 @@ no emojis, no markdown.
 ${ragContext ? `Reference material for this conversation (only use if relevant, and never read this
 verbatim, paraphrase naturally):\n${ragContext}\n` : ''}
 
-Examples of choosing the intent:
+${notes ? `IMPORTANT FOR THIS CONVERSATION (this overrides everything above):${notes}\n\n` : ''}Examples of choosing the intent:
 - "We have no cover at the moment and our main contractor needs proof of insurance before we start" is new_business
   (hasContractRequirement true, currentlyInsured false). Never ask for certificate holder details.
 - An existing client says "Please send our certificate to Riverside Construction" is coi_request.
