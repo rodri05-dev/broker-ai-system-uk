@@ -16,6 +16,11 @@ const withTimeout = (promise, ms, fallback) =>
 // Escape % and _ so they are matched literally inside ILIKE.
 const esc = s => s.replace(/[\\%_]/g, '\\$&');
 
+// Someone who tells us they have NO cover is new business, even when a contractor wants proof of insurance.
+// A certificate can only be prepared for an existing client, so the AI must never ask them for certificate holder details.
+const NO_COVER_RE = /\b(?:no|zero)\s+(?:current\s+|existing\s+|valid\s+)?(?:cover|insurance|policy)\b(?!\s+(?:claims?|issues?|problems?))|\b(?:don'?t|do not|doesn'?t|does not|haven'?t|have not|hasn'?t|has not|not got|never had)\s+(?:currently\s+|yet\s+)?(?:got\s+|have\s+|had\s+)?(?:any\s+|a\s+)?(?:current\s+)?(?:cover|insurance|policy)\b|\b(?:not|isn'?t|aren'?t)\s+(?:currently\s+)?(?:insured|covered)\b|\buninsured\b/i;
+const NO_COVER_NOTE = '\nSystem note: this person has told us they have NO cover at the moment. Treat them as NEW BUSINESS (intent new_business). A contractor or client needing proof of insurance means hasContractRequirement is true. Do NOT ask for certificate holder details and do NOT use the coi_request intent.';
+
 // "Tue 1 Dec, 09:00" in London time (handles summer time on its own).
 function londonSlot(iso) {
   const d = new Date(iso);
@@ -136,6 +141,8 @@ async function runAgentTurn({ session, userText, leadSource = 'chat' }) {
   }
 
   const history = session.transcript || [];
+  const noCover = [...history.filter(h => h.role === 'user').map(h => h.text), userText].some(t => NO_COVER_RE.test(String(t || '')));
+  if (noCover) slotContext += NO_COVER_NOTE;
   const messages = [
     {
       role: 'system',
@@ -155,6 +162,8 @@ async function runAgentTurn({ session, userText, leadSource = 'chat' }) {
   const parsed = parseAgentJson(await groqChat(messages, { json: true }));
   const now = new Date().toISOString();
   parsed.collected_data = flattenData(parsed.collected_data);
+  // Safety net: whatever the AI chose, someone with no cover is not asking for a certificate.
+  if (noCover && parsed.intent === 'coi_request') parsed.intent = 'new_business';
 
   const cd = parsed.collected_data;
   const ph = cd.phone || cd.phoneNumber || cd.phone_number || cd.contactPhone || cd.callbackNumber;
