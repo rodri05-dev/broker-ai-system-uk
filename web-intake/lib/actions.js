@@ -9,7 +9,7 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SER
 const APP = process.env.APP_DOMAIN || 'broker-ai-system-2026-8472.vercel.app';
 
 // Skips an action already done for this contact in the last 2 hours (stops duplicate emails/bookings).
-const DUP_WINDOW_MS = 2 * 3600 * 1000;
+const DUP_WINDOW_MS = Number(process.env.DUP_WINDOW_MINUTES || 120) * 60 * 1000;
 async function doneRecently(contactId, activityType) {
   const since = new Date(Date.now() - DUP_WINDOW_MS).toISOString();
   const { data } = await supabase.from('producer_activity').select('id')
