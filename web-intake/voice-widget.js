@@ -9,6 +9,7 @@
 
   const ICON_MIC = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
   const ICON_STOP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+  const ICON_CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
   const style = document.createElement('style');
   style.textContent = `
@@ -20,7 +21,7 @@
     #aiv-btn svg{width:20px;height:20px;flex:none;}
     #aiv-btn:hover{background:#22385c;}
     #aiv-btn:active{transform:scale(.97);}
-    #aiv-btn:focus-visible,#aiv-x:focus-visible,#aiv-retry:focus-visible{outline:3px solid #7fb2ff;outline-offset:3px;}
+    #aiv-btn:focus-visible,#aiv-x:focus-visible,#aiv-retry:focus-visible,#aiv-start:focus-visible{outline:3px solid #7fb2ff;outline-offset:3px;}
     #aiv-btn.live{background:#b3412e;box-shadow:0 0 0 1px #b3412e,0 6px 18px rgba(179,65,46,.4);animation:aivring 1.6s ease-out infinite;}
     #aiv-btn.live:hover{background:#9c3524;}
     @keyframes aivring{
@@ -48,13 +49,18 @@
     #aiv-mic.on{background:#e1f1e8;color:#256b4b;}
     #aiv-mic.blocked{background:#f8e3df;color:#9c3524;}
 
-    #aiv-status{text-align:center;font-size:.78rem;color:#5e6d66;padding:0 14px 10px;}
+    #aiv-status{text-align:center;font-size:.78rem;line-height:1.4;color:#5e6d66;padding:0 14px 10px;}
+    #aiv-startbox{margin:0 14px 14px;}
+    #aiv-startbox[hidden]{display:none;}
+    #aiv-start,#aiv-retry{width:100%;padding:11px 12px;border:none;border-radius:6px;background:#152238;color:#fff;
+      font:700 .88rem Arial,Helvetica,sans-serif;cursor:pointer;}
+    #aiv-start{display:flex;align-items:center;justify-content:center;gap:8px;}
+    #aiv-start svg{width:18px;height:18px;flex:none;}
+    #aiv-start:hover,#aiv-retry:hover{background:#22385c;}
     #aiv-error{margin:0 14px 12px;padding:10px 12px;border-radius:8px;background:#f8e3df;color:#6e2518;font-size:.8rem;line-height:1.45;}
     #aiv-error[hidden]{display:none;}
     #aiv-error p{margin:0;}
-    #aiv-retry{margin-top:8px;width:100%;padding:9px 12px;border:none;border-radius:6px;background:#152238;color:#fff;
-      font:700 .85rem Arial,Helvetica,sans-serif;cursor:pointer;}
-    #aiv-retry:hover{background:#22385c;}
+    #aiv-retry{margin-top:8px;}
     #aiv-retry[hidden]{display:none;}
 
     #aiv-log{max-height:150px;overflow-y:auto;padding:0 12px 12px;font-size:.84rem;line-height:1.45;}
@@ -83,7 +89,8 @@
     <div id="aiv-note">You are talking to an AI assistant.</div>
     <div id="aiv-orb"><div></div></div>
     <div id="aiv-mic" class="off"><span class="aiv-dot"></span><span id="aiv-mic-text">Microphone off</span></div>
-    <div id="aiv-status" role="status" aria-live="polite">Press "Talk to us" to start.</div>
+    <div id="aiv-status" role="status" aria-live="polite"></div>
+    <div id="aiv-startbox"><button id="aiv-start" type="button">${ICON_MIC}<span>Start call</span></button></div>
     <div id="aiv-error" hidden><p id="aiv-error-text"></p><button id="aiv-retry" type="button">Try again</button></div>
     <div id="aiv-log"></div>`;
   document.body.appendChild(panel);
@@ -92,6 +99,8 @@
   const micEl = panel.querySelector('#aiv-mic');
   const micText = panel.querySelector('#aiv-mic-text');
   const statusEl = panel.querySelector('#aiv-status');
+  const startBox = panel.querySelector('#aiv-startbox');
+  const startBtn = panel.querySelector('#aiv-start');
   const errBox = panel.querySelector('#aiv-error');
   const errText = panel.querySelector('#aiv-error-text');
   const retryBtn = panel.querySelector('#aiv-retry');
@@ -99,6 +108,7 @@
 
   let stream, recorder, chunks = [], audioCtx, listening = false, active = false;
   let silenceTimer = null, maxTimer = null;
+  let asking = false;      // true while the browser is showing its "Allow microphone?" question
   let callId = 0;          // changes every time a call starts or ends, so a late "Allow" click can never start a call that was closed
   let retryAction = null;
 
@@ -113,17 +123,26 @@
     micText.textContent = label || (state === 'on' ? 'Microphone on' : 'Microphone off');
   }
 
-  // The button always says what pressing it does: "Talk to us" to start, "End call" to stop.
-  function showButton() {
+  // The floating button always says what pressing it does:
+  //   panel closed -> "Talk to us" (opens the panel, does NOT touch the microphone)
+  //   panel open   -> "Close"
+  //   in a call    -> "End call"
+  // The microphone only starts when the person presses "Start call" inside the panel.
+  function sync() {
     if (active) {
       btn.className = 'live';
       btn.innerHTML = ICON_STOP + '<span>End call</span>';
       btn.setAttribute('aria-label', 'End the call');
+    } else if (panel.classList.contains('open')) {
+      btn.className = '';
+      btn.innerHTML = ICON_CLOSE + '<span>Close</span>';
+      btn.setAttribute('aria-label', 'Close the voice panel');
     } else {
       btn.className = '';
       btn.innerHTML = ICON_MIC + '<span>Talk to us</span>';
       btn.setAttribute('aria-label', 'Talk to us by voice');
     }
+    startBox.hidden = active || asking || !errBox.hidden;
   }
 
   function say(text, who) {
@@ -182,11 +201,13 @@
     retryBtn.textContent = p.button || '';
     retryAction = p.action;
     errBox.hidden = false;
+    sync();
   }
 
   function hideProblem() {
     errBox.hidden = true;
     retryAction = null;
+    sync();
   }
 
   // Works out which kind of microphone problem this is from the browser's error.
@@ -212,6 +233,24 @@
     if (chat) chat.classList.remove('open');
   }
 
+  // Opens the panel only. The microphone stays OFF until "Start call" is pressed.
+  function openPanel() {
+    closeChat();
+    panel.classList.add('open');
+    if (!active && !asking && errBox.hidden) {
+      setMic('off');
+      setStatus('Press "Start call" to begin. Your browser will ask to use your microphone.');
+    }
+    sync();
+  }
+
+  function closePanel() {
+    endCall();
+    hideProblem();
+    panel.classList.remove('open');
+    sync();
+  }
+
   async function startCall() {
     closeChat();
     panel.classList.add('open');
@@ -221,23 +260,26 @@
       return;
     }
     const myCall = ++callId;
+    asking = true;
     setMic('off');
     setStatus('Your browser is asking to use the microphone. Click Allow.');
+    sync();
     let s;
     try {
       s = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
       console.error('mic error:', err);
       if (myCall !== callId) return;
+      asking = false;
       showProblem(await micProblem(err));
       return;
     }
     if (myCall !== callId) { s.getTracks().forEach(t => t.stop()); return; }   // the panel was closed while the browser was asking
+    asking = false;
     stream = s;
     active = true;
     setMic('on');
-    showButton();
-    panel.classList.add('open');
+    sync();
     if (!log.children.length) {
       const greeting = "Hi, I am an AI assistant. What can I help you with? A new quote, a certificate of insurance, or a renewal question?";
       say(greeting, 'bot');
@@ -249,6 +291,7 @@
 
   function endCall() {
     callId++;
+    asking = false;
     active = false;
     stopTimers();
     listening = false;
@@ -257,9 +300,9 @@
     try { audioCtx && audioCtx.close(); } catch {}
     audioCtx = null;
     window.speechSynthesis && window.speechSynthesis.cancel();
-    showButton();
     setMic('off');
-    setStatus('Call ended');
+    setStatus('Call ended. Press "Start call" to talk again.');
+    sync();
   }
 
   function stopTimers() {
@@ -352,7 +395,73 @@
     speak(data.reply, data.audio, () => (data.done ? endCall() : listen()));
   }
 
-  // Groq audio if the server sent it, otherwise the browser's own free voice.
+  // ---------------------------------------------------------------------------
+  // The browser's own voice. Every device has different voices, and the default one is often the worst.
+  // This picks the smoothest English voice the device has: Microsoft "Natural" voices (Edge) first,
+  // then Google UK English, then Apple's better voices. British English is preferred.
+  // ---------------------------------------------------------------------------
+  let voice = null;
+
+  function voiceScore(v) {
+    const name = String(v.name || '').toLowerCase();
+    const lang = String(v.lang || '').toLowerCase().replace('_', '-');
+    if (!lang.startsWith('en')) return -1;
+    if (/espeak|compact|zarvox|trinoids|cellos|bubbles|boing|bells|whisper|wobble|organ|bahh|albert|fred|junior|kathy|ralph|deranged|hysterical|jester|superstar|bad news|good news/.test(name)) return -1;
+    let s = lang === 'en-gb' ? 30 : 10;
+    if (/natural|neural/.test(name)) s += 100;                       // Microsoft Edge "Natural" voices: the smoothest
+    if (name.includes('google uk english female')) s += 80;
+    else if (name.includes('google uk english male')) s += 70;
+    else if (name.includes('google')) s += 40;
+    if (/siri|premium|enhanced/.test(name)) s += 60;                 // Apple's better voices
+    if (/microsoft (david|zira|mark)\b/.test(name)) s -= 20;         // old, robotic Windows voices
+    return s;
+  }
+
+  function chooseVoice() {
+    const list = (window.speechSynthesis && window.speechSynthesis.getVoices()) || [];
+    let best = null, bestScore = 0;
+    for (const v of list) {
+      const s = voiceScore(v);
+      if (s > bestScore) { best = v; bestScore = s; }
+    }
+    voice = best;
+    if (best) console.info('aiv voice:', best.name, best.lang);
+  }
+
+  if (window.speechSynthesis) {
+    chooseVoice();
+    // Chrome loads its voice list a moment after the page opens.
+    window.speechSynthesis.addEventListener && window.speechSynthesis.addEventListener('voiceschanged', chooseVoice);
+  }
+
+  // One sentence at a time sounds more natural, and Chrome's Google voices cut off long text.
+  function sentencesOf(text) {
+    const parts = String(text || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+(?:[.!?]+|$)/g) || [];
+    return parts.map(s => s.trim()).filter(Boolean);
+  }
+
+  function speakWithBrowserVoice(text, onDone) {
+    if (!window.speechSynthesis) return onDone();
+    const parts = sentencesOf(text);
+    if (!parts.length) return onDone();
+    const id = callId;
+    if (!voice) chooseVoice();
+    const next = i => {
+      if (id !== callId) return;               // the call ended while it was speaking
+      if (i >= parts.length) return onDone();
+      const u = new SpeechSynthesisUtterance(parts[i]);
+      if (voice) u.voice = voice;
+      u.lang = voice ? voice.lang : 'en-GB';
+      u.rate = 0.96;
+      u.pitch = 1;
+      u.onend = () => next(i + 1);
+      u.onerror = () => next(i + 1);
+      window.speechSynthesis.speak(u);
+    };
+    next(0);
+  }
+
+  // Groq audio if the server sent it, otherwise the browser's own voice.
   function speak(text, audioB64, onDone) {
     setStatus('Speaking…');
     if (audioB64) {
@@ -362,25 +471,23 @@
       audio.play().catch(onDone);
       return;
     }
-    if (!window.speechSynthesis) return onDone();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.03;
-    u.onend = onDone;
-    u.onerror = onDone;
-    window.speechSynthesis.speak(u);
+    speakWithBrowserVoice(text, onDone);
   }
 
   document.addEventListener('click', e => {
     if (e.target && e.target.closest && e.target.closest('#ai-chat-bubble') && (active || panel.classList.contains('open'))) {
-      endCall();
-      hideProblem();
-      panel.classList.remove('open');
+      closePanel();
     }
   });
 
-  btn.addEventListener('click', () => (active ? endCall() : startCall()));
+  btn.addEventListener('click', () => {
+    if (active) endCall();
+    else if (panel.classList.contains('open')) closePanel();
+    else openPanel();
+  });
+  startBtn.addEventListener('click', () => startCall());
   retryBtn.addEventListener('click', () => { if (retryAction) retryAction(); });
-  panel.querySelector('#aiv-x').addEventListener('click', () => { endCall(); hideProblem(); panel.classList.remove('open'); });
+  panel.querySelector('#aiv-x').addEventListener('click', closePanel);
 
-  showButton();
+  sync();
 })();
