@@ -1,3 +1,4 @@
+const { withSentry, withCheckIn } = require('../../lib/sentry');
 const { processUnreadEmails, mailboxAddress, provider } = require('../../lib/mail');
 const { createLead } = require('../../lib/create-lead');
 const { isCronAuthorized } = require('../../lib/auth');
@@ -76,3 +77,4 @@ module.exports = async (req, res) => {
     res.status(500).json({ error: 'Could not connect to the inbox', detail: e.message });
   }
 };
+module.exports = withSentry(withCheckIn('check-email', { schedule: { type: 'interval', value: 5, unit: 'minute' }, checkinMargin: 5, maxRuntime: 2, failureIssueThreshold: 2, recoveryThreshold: 1 }, module.exports));

@@ -1,3 +1,4 @@
+const { withSentry } = require('../lib/sentry');
 const { getOrCreateSession, runAgentTurn } = require('../lib/agent');
 const { allow, clientKey } = require('../lib/ratelimit');
 const { cors } = require('../lib/cors');
@@ -21,3 +22,4 @@ module.exports = async (req, res) => {
     res.status(500).json({ reply: "Sorry, something went wrong. Please try the contact form and we'll get straight back to you." });
   }
 };
+module.exports = withSentry(module.exports);

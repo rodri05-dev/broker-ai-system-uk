@@ -1,3 +1,4 @@
+const { withSentry } = require('../../lib/sentry');
 const { createClient } = require('@supabase/supabase-js');
 const { sendEmail } = require('../../lib/mail');
 
@@ -112,3 +113,4 @@ module.exports = async (req, res) => {
     failed
   });
 };
+module.exports = withSentry(module.exports);

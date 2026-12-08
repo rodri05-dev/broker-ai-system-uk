@@ -1,3 +1,4 @@
+const { withSentry } = require('../lib/sentry');
 const { createClient } = require('@supabase/supabase-js');
 const { usageSummary } = require('../lib/aiusage');
 const { mailStatus } = require('../lib/mail');
@@ -51,3 +52,4 @@ module.exports = async (req, res) => {
     res.status(500).json({ error: 'Could not load dashboard data' });
   }
 };
+module.exports = withSentry(module.exports);

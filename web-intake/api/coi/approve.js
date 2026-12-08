@@ -1,3 +1,4 @@
+const { withSentry } = require('../../lib/sentry');
 const { createClient } = require('@supabase/supabase-js');
 const { sendEmail } = require('../../lib/mail');
 
@@ -136,3 +137,4 @@ module.exports = async (req, res) => {
 
   res.status(200).send(page('<h2>Sent.</h2><p>The insurer\'s document link has gone out and the record is updated.</p>'));
 };
+module.exports = withSentry(module.exports);

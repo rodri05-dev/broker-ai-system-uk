@@ -1,3 +1,4 @@
+const { withSentry } = require('../../lib/sentry');
 const { groqTranscribe, groqSpeak } = require('../../lib/groq');
 const { getOrCreateSession, runAgentTurn } = require('../../lib/agent');
 const { allow, clientKey } = require('../../lib/ratelimit');
@@ -69,3 +70,4 @@ module.exports = async (req, res) => {
     });
   }
 };
+module.exports = withSentry(module.exports);

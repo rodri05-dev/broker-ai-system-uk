@@ -1,3 +1,4 @@
+const { withSentry } = require('../lib/sentry');
 const { createLead } = require('../lib/create-lead');
 
 module.exports = async (req, res) => {
@@ -10,3 +11,4 @@ module.exports = async (req, res) => {
     res.status(500).json({ error: 'Could not save lead' });
   }
 };
+module.exports = withSentry(module.exports);
