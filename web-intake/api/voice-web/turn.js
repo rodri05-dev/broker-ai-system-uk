@@ -66,7 +66,7 @@ module.exports = async (req, res) => {
     console.error('voice turn failed:', e);
     res.status(500).json({
       reply: "Sorry, something went wrong on our end. Please try again, or use the contact form.",
-      intent: 'general', error: String(e.message || e)
+            intent: 'general'
     });
   }
 };
