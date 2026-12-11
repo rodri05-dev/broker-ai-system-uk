@@ -61,7 +61,10 @@ module.exports = async (req, res) => {
       }
     }, { budgetMs: Number(process.env.CHECK_EMAIL_BUDGET_MS) || 20000 });
 
-    res.status(200).json({
+    // The mailbox could not be read at all (Gmail did not answer, wrong password...): answer 503 so cron-job.org and
+    // Sentry count this run as FAILED. One failed run is simply retried 5 minutes later; two in a row raise the alarm.
+    const unreachable = result.checked === 0 && Boolean(result.timings && result.timings.problem);
+    res.status(unreachable ? 503 : 200).json({
       mailProvider: provider(),
       checked: result.checked,
       processed: processed.length,

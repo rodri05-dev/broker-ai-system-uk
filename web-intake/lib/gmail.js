@@ -63,7 +63,9 @@ async function closeImap(client) {
 //                          'skip' -> ignore it, but mark it read so it stops being re-checked
 //                          false  -> leave it unread and try again next run
 // Always returns within `budgetMs` and always closes the connection.
-async function processUnreadEmails(handler, { sinceDays = 1, maxMessages = 5, budgetMs = 20000 } = {}) {
+// attemptMs = how long the FIRST try to open the mailbox may take. If Gmail is slower than that, the
+// connection is dropped and ONE more try is made on a fresh connection (most stalls are one stuck connection).
+async function processUnreadEmails(handler, { sinceDays = 1, maxMessages = 5, budgetMs = 20000, attemptMs = Number(process.env.CHECK_EMAIL_ATTEMPT_MS) || 8000 } = {}) {
   const deadlineAt = Date.now() + budgetMs;
   const timings = {};
   const perEmail = [];
@@ -71,15 +73,15 @@ async function processUnreadEmails(handler, { sinceDays = 1, maxMessages = 5, bu
   const own = (process.env.GMAIL_ADDRESS || '').trim().toLowerCase();
 
   console.log(`check-email: starting, budget ${budgetMs}ms`);
-  const client = getImapClient();
+  let client = getImapClient();
 
-  // Runs one IMAP step against the shared deadline and records how long it took.
-  const step = async (name, timingKey, promise) => {
+  // Runs one IMAP step against a deadline (the shared one unless told otherwise) and records how long it took.
+  const step = async (name, timingKey, promise, endAt = deadlineAt) => {
     stage = name;
     const t = Date.now();
     try {
-      const out = await withDeadline(promise, deadlineAt);
-      if (out === TIMEOUT) throw new OutOfTime(`did not finish within the ${budgetMs}ms budget`);
+      const out = await withDeadline(promise, endAt);
+      if (out === TIMEOUT) throw new OutOfTime(`did not finish within the ${endAt === deadlineAt ? `${budgetMs}ms budget` : `${attemptMs}ms attempt limit`}`);
       return out;
     } finally {
       timings[timingKey] = Date.now() - t;
@@ -93,8 +95,21 @@ async function processUnreadEmails(handler, { sinceDays = 1, maxMessages = 5, bu
       .catch(err => { console.error(`check-email: could not mark uid ${uid} read:`, err.message); return false; });
 
   try {
-    await step('connect', 'connectMs', client.connect());
-    lock = await step('lock', 'lockMs', client.getMailboxLock('INBOX'));
+    // Connect + lock the INBOX. If Gmail is slow, drop that connection and try ONCE more on a new one.
+    for (let attempt = 1; ; attempt++) {
+      const endAt = attempt === 1 ? Math.min(deadlineAt, Date.now() + attemptMs) : deadlineAt;
+      try {
+        await step('connect', 'connectMs', client.connect(), endAt);
+        lock = await step('lock', 'lockMs', client.getMailboxLock('INBOX'), endAt);
+        break;
+      } catch (e) {
+        if (!(e instanceof OutOfTime) || attempt === 2 || Date.now() >= deadlineAt - 3000) throw e;
+        console.warn(`check-email: Gmail was slow during "${stage}", trying once more on a new connection`);
+        timings.retried = true;
+        await closeImap(client);
+        client = getImapClient();
+      }
+    }
 
     // 1) List the unread UIDs. 2) Download just those envelopes, start to finish.
     // Nothing else may touch the connection while the download runs: imapflow hangs if it does.
@@ -169,7 +184,11 @@ async function processUnreadEmails(handler, { sinceDays = 1, maxMessages = 5, bu
     if (e instanceof OutOfTime) ranOutOfTime = true;
     // Shows up in the JSON you already look at: which step stopped, and the real error message.
     timings.problem = `${stage}: ${e.message}`;
-    console.error(`check-email: stopped during "${stage}":`, e.message);
+    // A slow Gmail answer happens now and then and the next run (5 minutes later) simply tries again, so it is
+    // only a warning. Real errors (wrong password, a crash) still go to Sentry. When nothing at all could be read,
+    // check-email.js answers 503, so two failed runs in a row raise the alarm.
+    if (e instanceof OutOfTime) console.warn(`check-email: stopped during "${stage}":`, e.message);
+    else console.error(`check-email: stopped during "${stage}":`, e.message);
   } finally {
     try { if (lock) lock.release(); } catch (e) { console.warn('check-email: lock release failed:', e.message); }
     const t = Date.now();

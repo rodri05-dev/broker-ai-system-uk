@@ -47,6 +47,7 @@ function beforeSend(event) {
 
 function beforeBreadcrumb(b) {
   if (b.type === 'http' || b.category === 'http' || b.category === 'fetch') return null;   // outgoing URLs can hold emails
+  if (b.category === 'console') return null;   // console lines can hold customer text, for example email subjects
   if (b.message) b.message = hide(b.message);
   delete b.data;
   return b;
