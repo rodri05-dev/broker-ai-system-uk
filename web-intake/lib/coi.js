@@ -5,6 +5,8 @@ const { createClient } = require('@supabase/supabase-js');
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 const TEMPLATE_PATH = path.join(process.cwd(), 'templates', 'coi-template.pdf');
+// Drafts are kept in a PRIVATE bucket. Nobody can open one without a short-lived link made by the review page.
+const DRAFT_BUCKET = 'private-drafts';
 
 // ---- small helpers (UK style) ----------------------------------------------
 // The standard PDF font cannot print every character (for example Polish letters). Accents are
@@ -48,6 +50,21 @@ function ukDate(value) {
 function pounds(value) {
   if (value === null || value === undefined || value === '' || isNaN(Number(value))) return '—';
   return `£${Number(value).toLocaleString('en-GB')}`;
+}
+
+// "public_liability" becomes "Public liability".
+const CLASS_WORDS = {
+  public_liability: 'Public liability', employers_liability: "Employers' liability",
+  professional_indemnity: 'Professional indemnity', commercial_motor: 'Commercial motor',
+  commercial_motor_and_fleet: 'Commercial motor and fleet', fleet: 'Fleet',
+  contractors_all_risks: "Contractors' all risks", commercial_property: 'Commercial property',
+  cyber: 'Cyber', general_liability: 'General liability'
+};
+function classWords(value) {
+  const key = String(value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (CLASS_WORDS[key]) return CLASS_WORDS[key];
+  const text = String(value || '').replace(/_/g, ' ').trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : '—';
 }
 
 const londonNow = () => new Date().toLocaleString('en-GB', { timeZone: 'Europe/London' });
@@ -119,7 +136,7 @@ async function buildDraftPdf({ policy, contact, certHolderName, certHolderAddres
   line('Description of operations', projectDescription);
   line('Insurer', policy.carrier_name);
   line('Policy number', policy.policy_number);
-  line('Class of insurance', policy.line_of_business);
+  line('Class of insurance', classWords(policy.line_of_business));
   line('Start date / renewal date', `${ukDate(policy.effective_date)} to ${ukDate(policy.expiration_date)}`);
   line('Limit of indemnity (any one occurrence)', pounds(policy.each_occurrence_limit));
   line('Aggregate limit (if any)', pounds(policy.general_aggregate_limit));
@@ -137,12 +154,21 @@ async function buildDraftPdf({ policy, contact, certHolderName, certHolderAddres
   return Buffer.from(await pdfDoc.save());
 }
 
+// Saves the draft in the private bucket and returns where it is (a path, never a public link).
 async function storeDraftCoi(buffer, coiRequestId) {
   const filePath = `coi-drafts/${coiRequestId}.pdf`;
-  const { error } = await supabase.storage.from('generated-files')
+  const { error } = await supabase.storage.from(DRAFT_BUCKET)
     .upload(filePath, buffer, { contentType: 'application/pdf', upsert: true });
   if (error) throw error;
-  return supabase.storage.from('generated-files').getPublicUrl(filePath).data.publicUrl;
+  return filePath;
 }
 
-module.exports = { fillCoiPdf, storeDraftCoi };
+// A link to the draft that stops working after 10 minutes. Returns null if there is no draft.
+async function draftLink(coiRequestId, seconds = 600) {
+  try {
+    const { data, error } = await supabase.storage.from(DRAFT_BUCKET).createSignedUrl(`coi-drafts/${coiRequestId}.pdf`, seconds);
+    return error || !data ? null : data.signedUrl;
+  } catch { return null; }
+}
+
+module.exports = { fillCoiPdf, storeDraftCoi, draftLink, classWords, ukDate, pounds, DRAFT_BUCKET };

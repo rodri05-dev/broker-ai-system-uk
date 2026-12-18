@@ -60,12 +60,27 @@ const EDITS = [
   ['web-intake/lib/agent.js', 'alerted: urgent.sent'],
   ['web-intake/lib/groq.js', 'urgent: typeof parsed.urgent'],
   ['web-intake/lib/prompt.js', '"urgent": ""'],
-  ['web-intake/lib/prompt.js', 'Set "urgent" to "accident"']
+  ['web-intake/lib/prompt.js', 'Set "urgent" to "accident"'],
+  ['web-intake/api/coi/approve.js', 'coi_auth'],
+  ['web-intake/lib/coi.js', 'private-drafts'],
+  ['web-intake/lib/actions.js', 'saved privately; the review page'],
+  ['web-intake/lib/actions.js', 'requested_by_email: data.email']
+];
+// Old text that must be gone.
+const FORBIDDEN = [
+  ['web-intake/lib/coi.js', 'getPublicUrl'],
+  ['web-intake/lib/actions.js', 'Draft PDF: ${pdfUrl}'],
+  ['web-intake/lib/actions.js', 'const pdfUrl = await storeDraftCoi']
 ];
 for (const [file, text] of EDITS) {
   const p = path.join(ROOT, file);
   if (!fs.existsSync(p)) problems.push(`${file}: file not found`);
   else if (!fs.readFileSync(p, 'utf8').includes(text)) problems.push(`${file}: edit missing: ${text}`);
+}
+
+for (const [file, text] of FORBIDDEN) {
+  const p = path.join(ROOT, file);
+  if (fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes(text)) problems.push(`${file}: old text is still there: ${text}`);
 }
 
 async function testUrgent() {

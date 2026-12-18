@@ -88,7 +88,8 @@ async function handleCoiRequest({ contactId, data }) {
     certificate_holder_address: data.certHolderAddress,
     certificate_holder_email: data.certHolderEmail,
     project_description: data.projectDescription,
-    policy_id: policy.id, status: 'pending_review', source: 'agent'
+    policy_id: policy.id, status: 'pending_review', source: 'agent',
+    requested_by_name: data.fullName || null, requested_by_email: data.email || null
   }).select().single();
   if (error) throw error;
 
@@ -98,7 +99,8 @@ async function handleCoiRequest({ contactId, data }) {
     certHolderAddress: data.certHolderAddress,
     projectDescription: data.projectDescription
   });
-  const pdfUrl = await storeDraftCoi(pdfBuffer, coiRequest.id);
+  await storeDraftCoi(pdfBuffer, coiRequest.id);   // saved privately; the review page makes a short-lived link
+  const pdfUrl = `https://${APP}/api/coi/approve?id=${coiRequest.id}`;
   await supabase.from('coi_requests').update({ pdf_url: pdfUrl }).eq('id', coiRequest.id);
 
   await sendEmail({
@@ -112,7 +114,7 @@ Holder address: ${data.certHolderAddress}
 Send to: ${data.certHolderEmail || 'NOT CAPTURED — you will need to send it manually'}
 Policy: ${policy.carrier_name} ${policy.policy_number}
 
-Draft PDF: ${pdfUrl}
+Draft worksheet: open it on the review page below (you will be asked for the dashboard password).
 
 Review it here: https://${APP}/api/coi/approve?id=${coiRequest.id}`
   });
