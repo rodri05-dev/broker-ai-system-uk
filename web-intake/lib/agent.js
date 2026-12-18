@@ -4,6 +4,7 @@ const { retrieveContext } = require('./kb');
 const { buildSystemPrompt } = require('./prompt');
 const { handleAgentAction } = require('./actions');
 const { getAvailableSlots } = require('./booking');
+const { handleUrgent } = require('./urgent');
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -235,10 +236,14 @@ async function runAgentTurn({ session, userText, leadSource = 'chat' }) {
     parsed.reply = "Thanks — I have everything I need. I've sent your certificate request to our team for review, and once it's approved the certificate will be emailed to the certificate holder.";
   }
 
+  // Accident, complaint or "I want a person": email the broker now.
+  const urgent = await handleUrgent({ history, userText, parsed, leadSource, contactId });
+  if (urgent.reply) parsed.reply = urgent.reply;
+
   const transcript = [
     ...history,
     { role: 'user', text: userText, at: now },
-    { role: 'assistant', text: parsed.reply, raw: parsed, at: now, ...(willAct ? { acted: actionKey } : {}) }
+    { role: 'assistant', text: parsed.reply, raw: parsed, at: now, ...(willAct ? { acted: actionKey } : {}), ...(urgent.sent ? { alerted: urgent.sent } : {}) }
   ];
 
   // Shows up in Vercel -> Logs. willAct=false with shouldAct=true and contactId=null means

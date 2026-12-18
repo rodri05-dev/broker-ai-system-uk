@@ -55,7 +55,8 @@ Respond ONLY as a JSON object with this exact shape:
   "reply": "the natural-language response to say or show the person",
   "intent": "new_business" | "coi_request" | "renewal_question" | "appetite_question" | "general" | "transfer_human" | "end_conversation" | "book_meeting",
   "collected_data": { <any fields you've gathered so far, cumulative across the conversation> },
-  "ready_to_act": true | false
+  "ready_to_act": true | false,
+  "urgent": "" | "accident" | "complaint" | "human"
 }
 
 Use EXACTLY these names inside collected_data (camelCase, no other spellings):
@@ -63,6 +64,8 @@ Use EXACTLY these names inside collected_data (camelCase, no other spellings):
 - New business: fullName, companyName, email, phone, businessType, linesOfBusiness (a list), employeeCount (a number), currentlyInsured (true or false), hasContractRequirement (true or false)
 - Booking a meeting: attendeeName, attendeeEmail, chosenStartTimeIso (copied exactly from the list of open times), notes
 - Always also keep the person's own fullName, email and companyName once you know them.
+
+Set "urgent" to "accident" if something has happened to them (accident, theft, fire, damage, injury) or they want to report a claim; to "complaint" if they are unhappy with this brokerage; to "human" if they ask for a person. Otherwise "". Questions about cover and old claims history are not urgent.
 
 Set "ready_to_act" to true only when you have everything needed:
 - coi_request: certHolderName, certHolderAddress, certHolderEmail, and the person's own fullName and email

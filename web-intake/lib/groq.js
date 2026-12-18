@@ -109,7 +109,8 @@ function parseAgentJson(raw) {
     reply: parsed.reply,
     intent: parsed.intent || 'general',
     collected_data: parsed.collected_data || {},
-    ready_to_act: parsed.ready_to_act === true
+    ready_to_act: parsed.ready_to_act === true,
+    urgent: typeof parsed.urgent === 'string' ? parsed.urgent : ''
   };
 }
 

@@ -1,0 +1,103 @@
+// Run before every push:  node scripts/check-all.js
+// It does not send email or touch the database.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { builtinModules } = require('module');
+
+const ROOT = path.join(__dirname, '..');
+const WEB = path.join(ROOT, 'web-intake');
+const rel = f => path.relative(ROOT, f).split(path.sep).join('/');
+const problems = [], warnings = [];
+
+const walk = dir => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+  if (['node_modules', '.vercel', '.git'].includes(e.name)) return [];
+  const p = path.join(dir, e.name);
+  return e.isDirectory() ? walk(p) : [p];
+});
+
+function syntax(code, label, out = problems) {
+  try { new vm.Script(`(async function(exports,require,module,__filename,__dirname){${code.replace(/^#!.*/, '')}\n})`); }
+  catch (e) { out.push(`${label}: code error: ${e.message}`); }
+}
+
+const files = [...walk(WEB), ...walk(path.join(ROOT, 'scripts'))].filter(f => /\.(js|json|html)$/.test(f));
+let deps = {};
+try { deps = JSON.parse(fs.readFileSync(path.join(WEB, 'package.json'), 'utf8')).dependencies || {}; }
+catch { problems.push('web-intake/package.json is missing or broken'); }
+
+// Old test tools in the scripts folders never go live, so their problems are warnings only.
+const localOnly = f => /^(web-intake\/)?scripts\//.test(rel(f));
+
+for (const f of files) {
+  const bad = localOnly(f) ? warnings : problems;
+  const text = fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '');
+  if (f.endsWith('.json')) {
+    try { JSON.parse(text); } catch (e) { bad.push(`${rel(f)}: broken JSON: ${e.message}`); }
+  } else if (f.endsWith('.html')) {
+    for (const m of text.matchAll(/<script(?![^>]*(?:src=|type=["'](?:module|application\/)))[^>]*>([\s\S]*?)<\/script>/gi)) syntax(m[1], rel(f), bad);
+  } else {
+    syntax(text, rel(f), bad);
+    const code = f === __filename ? '' : text.replace(/^\s*\/\/.*$/gm, '');   // this file lists require() text as edits
+    for (const m of code.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      const name = m[1];
+      if (name.includes('${')) continue;   // text inside a template, not a real require
+      if (name.startsWith('.')) {
+        const t = path.resolve(path.dirname(f), name);
+        if (![t, `${t}.js`, `${t}.json`, path.join(t, 'index.js')].some(p => fs.existsSync(p) && fs.statSync(p).isFile())) bad.push(`${rel(f)}: needs a missing file: ${name}`);
+      } else if (f.startsWith(WEB + path.sep) && !localOnly(f) && !name.startsWith('node:')) {
+        const pkg = name.split('/').slice(0, name.startsWith('@') ? 2 : 1).join('/');
+        if (!builtinModules.includes(pkg) && !deps[pkg]) warnings.push(`${rel(f)}: "${pkg}" is not in web-intake/package.json`);
+      }
+    }
+  }
+}
+
+// The edits we agreed. Each line: file, text that must be in it.
+const EDITS = [
+  ['web-intake/lib/agent.js', "require('./urgent')"],
+  ['web-intake/lib/agent.js', 'await handleUrgent('],
+  ['web-intake/lib/agent.js', 'alerted: urgent.sent'],
+  ['web-intake/lib/groq.js', 'urgent: typeof parsed.urgent'],
+  ['web-intake/lib/prompt.js', '"urgent": ""'],
+  ['web-intake/lib/prompt.js', 'Set "urgent" to "accident"']
+];
+for (const [file, text] of EDITS) {
+  const p = path.join(ROOT, file);
+  if (!fs.existsSync(p)) problems.push(`${file}: file not found`);
+  else if (!fs.readFileSync(p, 'utf8').includes(text)) problems.push(`${file}: edit missing: ${text}`);
+}
+
+async function testUrgent() {
+  const file = path.join(WEB, 'lib', 'urgent.js');
+  if (!fs.existsSync(file)) return problems.push('web-intake/lib/urgent.js: file not found');
+  const { handleUrgent, detect } = require(file);
+  const cases = [
+    ["I'm Jane. One of our lorries has just had an accident and I'm not happy.", 'accident,complaint'],
+    ['Our van has been stolen', 'accident'],
+    ['Can I speak to a person please', 'human'],
+    ['Do you cover theft?', ''],
+    ['If one of our vans is stolen, are we covered?', ''],
+    ['We are not happy with our current broker and want a quote', ''],
+    ['We had no claims and no complaints', '']
+  ];
+  for (const [text, want] of cases) {
+    const got = detect(text, '', 'general').join(',');
+    if (got !== want) problems.push(`urgent test "${text}": expected "${want}", got "${got}"`);
+  }
+  const fail = await handleUrgent({ userText: 'Our van has crashed', parsed: {} },
+    { send: async () => { throw new Error('test'); }, log: async () => {} });
+  if (!/could not reach/.test(fail.reply || '')) problems.push('urgent test: a failed email must not promise anything');
+}
+
+(async () => {
+  const realError = console.error;
+  console.error = () => {};
+  try { await testUrgent(); } catch (e) { problems.push(`urgent test crashed: ${e.message}`); }
+  console.error = realError;
+  console.log(`Files checked (${files.length}):\n  ${files.map(rel).join('\n  ')}`);
+  warnings.forEach(w => console.log(`WARNING  ${w}`));
+  problems.forEach(p => console.log(`PROBLEM  ${p}`));
+  console.log(problems.length ? `\nFAILED: ${problems.length} problem(s). Do not push.` : '\nALL GOOD. You can push.');
+  process.exit(problems.length ? 1 : 0);
+})();
