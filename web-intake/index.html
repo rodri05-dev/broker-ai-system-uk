@@ -101,6 +101,19 @@
       <input id="claims" type="number" min="0" max="200" inputmode="numeric" placeholder="0 if none">
     </div>
 
+    <label for="employees">How many employees? (optional)</label>
+    <input id="employees" type="number" min="0" max="100000" inputmode="numeric">
+
+    <label for="turnover">Rough yearly turnover (optional)</label>
+    <select id="turnover">
+      <option value="">Prefer not to say</option>
+      <option>Under £100,000</option>
+      <option>£100,000 to £250,000</option>
+      <option>£250,000 to £1 million</option>
+      <option>£1 million to £5 million</option>
+      <option>Over £5 million</option>
+    </select>
+
     <label for="renewal">When does your current insurance renew?</label>
     <input id="renewal" type="date">
     <div class="hint">Leave this empty if you are not sure, or have no cover now.</div>
@@ -131,6 +144,8 @@ document.getElementById('leadForm').addEventListener('submit', async (e) => {
     businessType: document.getElementById('businessType').value,
     linesOfBusiness: lines,
     renewalDate: document.getElementById('renewal').value,
+    employeeCount: document.getElementById('employees').value,
+    annualTurnover: document.getElementById('turnover').value,
     notes: document.getElementById('notes').value
   };
   if (fleetTick.checked) {

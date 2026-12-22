@@ -25,10 +25,14 @@ async function createLead(input) {
   const linesOfBusiness = Array.isArray(input.linesOfBusiness) ? input.linesOfBusiness.slice(0, 10).map(l => clip(l, 60))
     : (input.linesOfBusiness ? [clip(input.linesOfBusiness, 60)] : []);
 
-  const fleetDetails = cleanFleet(fleet);
+  // Fleet answers, plus employees and turnover (asked of everyone).
+  const extras = cleanFleet({ employeeCount: input.employeeCount, annualTurnover: input.annualTurnover });
+  const fleetOnly = cleanFleet(fleet);
+  const fleetDetails = fleetOnly || extras ? { ...(fleetOnly || {}), ...(extras || {}) } : null;
+  const employees = extras && extras.employees != null ? extras.employees : null;
   const renewal = cleanDate(renewalDate);
   const { score, reasons } = explainScore({
-    businessType, linesOfBusiness, fullName, email, phone, currentRenewalDate: renewal, ...(fleetDetails || {})
+    businessType, linesOfBusiness, fullName, email, phone, currentRenewalDate: renewal, employeeCount: employees, ...(fleetDetails || {})
   });
 
   const base = {
@@ -49,7 +53,7 @@ async function createLead(input) {
   }
   console.log(`createLead: saved contact ${contact.id} (${leadSource})`);
 
-  const extra = fleetLines(fleetDetails, renewal);
+  const extra = [...(employees != null ? [`Employees: ${employees}`] : []), ...fleetLines(fleetDetails, renewal)];
 
   // HubSpot sync and the producer notification run in parallel and are each capped at a few
   // seconds -- the lead is already safely in Supabase by this point, so a slow or down external

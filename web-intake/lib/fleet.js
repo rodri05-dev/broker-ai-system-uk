@@ -33,7 +33,9 @@ function cleanFleet(f) {
     vehicleTypes: types.length ? types : null,
     goodsInTransit: yesNo(f.goodsInTransit),
     goodsCarried: text(f.goodsCarried, 120),
-    claimsLast3Years: claims
+    claimsLast3Years: claims,
+    employees: num(f.employeeCount, 100000),
+    turnover: text(f.annualTurnover, 40)
   };
   const kept = Object.fromEntries(Object.entries(out).filter(([, v]) => v !== null));
   return Object.keys(kept).length ? kept : null;
@@ -52,6 +54,7 @@ function fleetLines(f, renewal) {
     if (f.goodsInTransit != null) out.push(`Goods in transit: ${f.goodsInTransit ? 'Yes' : 'No'}${f.goodsCarried ? ` (${f.goodsCarried})` : ''}`);
     else if (f.goodsCarried) out.push(`Goods carried: ${f.goodsCarried}`);
     if (f.claimsLast3Years != null) out.push(`Claims in the last 3 years: ${f.claimsLast3Years}`);
+    if (f.turnover) out.push(`Yearly turnover: ${f.turnover}`);
   }
   return out;
 }

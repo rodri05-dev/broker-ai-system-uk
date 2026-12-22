@@ -8,7 +8,7 @@
   "crons": [
     {
       "path": "/api/cron/renewal-check",
-      "schedule": "0 12 * * *"
+      "schedule": "0 7 * * *"
     }
   ]
 }

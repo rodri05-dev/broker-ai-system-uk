@@ -26,27 +26,30 @@
   .tag.urgent{background:#fbe4e4; color:#a02c2c;}
   .tag.warn{background:#fbeecd; color:var(--amber);}
   .tag.ok{background:#e1efe4; color:var(--ok);}
-  .score{font-weight:bold;}
+  .score{font-weight:bold; margin-left:6px;}
   .muted{color:#6b7688; font-size:0.78rem; margin-top:2px;}
   #aiLine, #mailLine{font-size:0.8rem; color:#6b7688; display:none;}
   #aiLine.warn, #mailLine.warn{color:var(--amber); font-weight:bold;}
   #mailLine.bad{color:#a02c2c; font-weight:bold;}
   a.review{margin-left:8px; font-size:0.8rem; color:var(--ink);}
   a.tool{color:var(--ink); font-weight:bold; text-decoration:underline;}
+  .row a{color:var(--ink);}
   .wide{grid-column:1 / -1;}
+  #urgentCard{border:2px solid #a02c2c;}
+  #urgentCard h2{color:#a02c2c;}
 </style>
 </head>
 <body>
 <div id="gate">
   <h1>Broker Dashboard</h1>
-  <input id="tokenInput" type="password" placeholder="Access token" autocomplete="off">
+  <input id="tokenInput" type="password" placeholder="Dashboard password" autocomplete="current-password">
   <button onclick="unlock()">Enter</button>
   <div id="gateError"></div>
 </div>
 
 <header style="display:none" id="mainHeader">
   <div class="toolbar">
-    <h1>Today's pipeline</h1>
+    <h1>Today</h1>
     <div id="aiLine"></div>
     <div id="mailLine"></div>
     <button class="refresh" onclick="load()">Refresh</button>
@@ -54,17 +57,22 @@
 </header>
 <main id="main">
   <div class="grid">
-    <div class="card"><h2>Recent calls</h2><div id="callsList"></div></div>
-    <div class="card"><h2>Certificates awaiting approval</h2><div id="coiList"></div></div>
-    <div class="card"><h2>Pipeline (new &amp; qualified)</h2><div id="pipelineList"></div></div>
-    <div class="card"><h2>Renewals — next 90 days</h2><div id="renewalsList"></div></div>
+    <div class="card wide" id="urgentCard" style="display:none"><h2>Urgent messages (last 7 days)</h2><div id="urgentList"></div></div>
+    <div class="card"><h2>Evidence of insurance waiting for approval</h2><div id="coiList"></div></div>
+    <div class="card"><h2>New enquiries</h2><div id="pipelineList"></div></div>
+    <div class="card"><h2>Client renewals, next 90 days</h2><div id="renewalsList"></div></div>
     <div class="card"><h2>Recent conversations</h2><div id="convoList"></div></div>
+    <div class="card" id="callsCard" style="display:none"><h2>Recent calls</h2><div id="callsList"></div></div>
     <div class="card wide" id="mailToolsCard" style="display:none"><h2>Mail tools (owner only)</h2><div id="mailTools"></div></div>
   </div>
 </main>
 
 <script>
-const CHANNEL = { chat: '💬 chat', voice_web: '🎙 web voice', phone: '📞 phone' };
+const CHANNEL = { chat: '💬 Chat', voice_web: '🎙 Web voice', phone: '📞 Phone' };
+const INTENT = { new_business: 'New enquiry', coi_request: 'Evidence of insurance', renewal_question: 'Renewal question',
+  appetite_question: 'Cover question', general: 'General', transfer_human: 'Wants a person', end_conversation: 'Finished', book_meeting: 'Meeting' };
+const STATUS = { new: 'New', qualified: 'Qualified', meeting_booked: 'Meeting booked' };
+const URGENT = { accident: 'Accident or claim', complaint: 'Complaint', human: 'Wants a person' };
 
 function unlock() {
   const token = document.getElementById('tokenInput').value.trim();
@@ -84,6 +92,11 @@ function ukTime(v) {
   const d = new Date(v);
   return isNaN(d) ? '' : d.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+function ukDay(v) {
+  const d = new Date(v);
+  return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+}
+const fill = (id, rows, empty) => { document.getElementById(id).innerHTML = rows.join('') || `<div class="row">${empty}</div>`; };
 
 async function load() {
   const token = localStorage.getItem('dashboardToken');
@@ -93,7 +106,7 @@ async function load() {
   try {
     res = await fetch('/api/dashboard-data', { headers: { Authorization: `Bearer ${token}` } });
   } catch (e) {
-    document.getElementById('gateError').textContent = 'Could not reach the server — try again.';
+    document.getElementById('gateError').textContent = 'Could not reach the server. Try again.';
     return;
   }
 
@@ -102,7 +115,7 @@ async function load() {
     document.getElementById('gate').style.display = 'block';
     document.getElementById('mainHeader').style.display = 'none';
     document.getElementById('main').classList.remove('visible');
-    document.getElementById('gateError').textContent = 'Wrong token — try again.';
+    document.getElementById('gateError').textContent = 'Wrong password. Try again.';
     return;
   }
   if (!res.ok) {
@@ -117,40 +130,35 @@ async function load() {
   document.getElementById('mainHeader').style.display = 'block';
   document.getElementById('main').classList.add('visible');
 
-  // AI use today (only shown when the server sends it)
+  // The owner opens the dashboard with #owner on the end of the address. Clients do not see the technical lines.
+  const isOwner = location.hash === '#owner';
+  document.getElementById('mailToolsCard').style.display = isOwner ? '' : 'none';
+
+  // AI use today: owner only.
   const aiEl = document.getElementById('aiLine');
   const ai = data.aiToday;
-  if (ai && typeof ai.percent === 'number') {
+  if (isOwner && ai && typeof ai.percent === 'number') {
     aiEl.style.display = 'block';
     aiEl.className = ai.percent >= (Number(ai.alertPercent) || 80) ? 'warn' : '';
-    aiEl.textContent = `AI today: ${ai.percent}% of the free allowance (${Number(ai.tokens || 0).toLocaleString('en-GB')} tokens)` +
+    aiEl.textContent = `AI use today: ${ai.percent}% of the daily limit (${Number(ai.tokens || 0).toLocaleString('en-GB')} tokens)` +
       (ai.fallbackCalls ? ` · ${ai.fallbackCalls} on the backup model` : '') +
       (ai.failures ? ` · ${ai.failures} failed` : '');
   } else {
     aiEl.style.display = 'none';
   }
 
-  // The owner opens the dashboard with #owner on the end of the address. Clients never see the Mail tools.
-  const isOwner = location.hash === '#owner';
-  document.getElementById('mailToolsCard').style.display = isOwner ? '' : 'none';
-
-  // Which mailbox sends and reads the emails, and is it working?
+  // Mail: clients only see it when something is wrong.
   const mailEl = document.getElementById('mailLine');
   const mail = data.mail;
-  if (mail && mail.provider === 'graph') {
-    mailEl.style.display = 'block';
-    if (mail.status === 'connected') { mailEl.className = ''; mailEl.textContent = `Mail: Outlook (${mail.address}) connected`; }
-    else {
-      mailEl.className = 'bad';
-      mailEl.textContent = mail.status === 'needs_reconnect'
-        ? (isOwner ? 'Mail: reconnect needed (use Mail tools, button 1)' : 'Mail: reconnect needed. Please contact the person who set up your system.')
-        : 'Mail: Outlook is not connected yet';
-    }
-  } else if (mail && mail.provider === 'gmail') {
+  mailEl.style.display = 'none';
+  if (mail && mail.provider === 'graph' && mail.status !== 'connected') {
+    mailEl.style.display = 'block'; mailEl.className = 'bad';
+    mailEl.textContent = mail.status === 'needs_reconnect'
+      ? (isOwner ? 'Mail: reconnect needed (use Mail tools, button 1)' : 'Mail: reconnect needed. Please contact the person who set up your system.')
+      : 'Mail: Outlook is not connected yet';
+  } else if (mail && isOwner) {
     mailEl.style.display = 'block'; mailEl.className = '';
-    mailEl.textContent = `Mail: sending through Gmail${mail.address ? ` (${mail.address})` : ''}`;
-  } else {
-    mailEl.style.display = 'none';
+    mailEl.textContent = mail.provider === 'graph' ? `Mail: Outlook (${mail.address}) connected` : `Mail: sending through Gmail${mail.address ? ` (${mail.address})` : ''}`;
   }
 
   // Buttons for the owner: they carry the dashboard token, so nothing has to be typed.
@@ -165,35 +173,56 @@ async function load() {
     <div class="row"><a class="tool" href="/api/cron/check-email?secret=${t}" target="_blank" rel="noopener">4. Check the inbox now</a>
       <div class="muted">Turns unread emails in the mailbox into leads. Not needed for the first test.</div></div>`;
 
-  document.getElementById('callsList').innerHTML = (data.recentCalls || []).map(c => `
-    <div class="row">
-      <strong>${escapeHtml(c.contacts?.company_name || c.caller_phone || 'Unknown caller')}</strong> — ${escapeHtml(c.intent || 'general')}
-      <div class="muted">${escapeHtml(c.summary || '(in progress)')}</div>
-    </div>`).join('') || '<div class="row">No calls yet.</div>';
+  // Urgent messages: only shown when there is one.
+  const urgent = data.urgent || [];
+  document.getElementById('urgentCard').style.display = urgent.length ? '' : 'none';
+  fill('urgentList', urgent.map(u => {
+    const d = u.details || {};
+    const last = (d.said || []).slice(-1)[0] || '';
+    return `<div class="row"><strong>${escapeHtml(d.name || d.company || 'Website visitor')}</strong>
+      <span class="tag urgent">${escapeHtml((d.kinds || []).map(k => URGENT[k] || k).join(' + '))}</span>
+      ${d.phone ? ` · <a href="tel:${escapeHtml(String(d.phone).replace(/[^+\d]/g, ''))}">${escapeHtml(d.phone)}</a>` : ''}
+      ${d.email ? ` · <a href="mailto:${encodeURIComponent(d.email).replace('%40', '@')}">${escapeHtml(d.email)}</a>` : ''}
+      <div class="muted">${escapeHtml(ukTime(u.created_at))} · "${escapeHtml(String(last).slice(0, 160))}"</div></div>`;
+  }), '');
 
-  document.getElementById('coiList').innerHTML = (data.pendingCois || []).map(r => `
+  const calls = data.recentCalls || [];
+  document.getElementById('callsCard').style.display = calls.length ? '' : 'none';
+  fill('callsList', calls.map(c => `
+    <div class="row">
+      <strong>${escapeHtml(c.contacts?.company_name || c.caller_phone || 'Unknown caller')}</strong> — ${escapeHtml(INTENT[c.intent] || 'General')}
+      <div class="muted">${escapeHtml(c.summary || '(in progress)')}</div>
+    </div>`), '');
+
+  fill('coiList', (data.pendingCois || []).map(r => `
     <div class="row"><strong>${escapeHtml(r.contacts?.company_name || 'Unknown client')}</strong> → ${escapeHtml(r.certificate_holder_name || '—')}
     <span class="tag warn">awaiting review</span>
-    <a class="review" href="/api/coi/approve?id=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Review →</a></div>`).join('') || '<div class="row">Nothing pending.</div>';
+    <a class="review" href="/api/coi/approve?id=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Review →</a></div>`), 'Nothing waiting.');
 
-  document.getElementById('pipelineList').innerHTML = (data.pipeline || []).map(p => `
-    <div class="row">${escapeHtml(p.company_name || p.full_name || '(no name)')} — ${escapeHtml(p.business_type || '')}
-    <span class="score">${Number(p.qualification_score) || 0}</span>
-    <span class="tag ${p.status === 'new' ? 'warn' : 'ok'}">${escapeHtml(p.status || 'new')}</span></div>`).join('') || '<div class="row">No leads yet.</div>';
+  fill('pipelineList', (data.pipeline || []).map(p => {
+    const det = p.details || {};
+    const facts = [p.business_type, det.vehicleCount != null ? `${det.vehicleCount} vehicles` : '',
+      p.current_renewal_date ? `renews ${ukDay(p.current_renewal_date)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="row"><strong>${escapeHtml(p.company_name || p.full_name || '(no name)')}</strong>
+    ${Number(p.qualification_score) > 0 ? `<span class="score">${Number(p.qualification_score)}/100</span>` : ''}
+    <span class="tag ${p.status === 'new' ? 'warn' : 'ok'}">${escapeHtml(STATUS[p.status] || p.status || 'New')}</span>
+    <div class="muted">${escapeHtml(facts)}</div></div>`;
+  }), 'No enquiries yet.');
 
-  document.getElementById('renewalsList').innerHTML = (data.renewals || []).map(r => {
-    const daysOut = Math.round((new Date(r.expiration_date) - new Date()) / 86400000);
-    const tagClass = daysOut <= 30 ? 'urgent' : daysOut <= 60 ? 'warn' : 'ok';
+  const soon = (data.renewals || []).map(r => ({ ...r, daysOut: Math.ceil((new Date(r.expiration_date) - new Date()) / 86400000) }))
+    .filter(r => r.daysOut <= 90);
+  fill('renewalsList', soon.map(r => {
+    const tagClass = r.daysOut <= 30 ? 'urgent' : r.daysOut <= 60 ? 'warn' : 'ok';
     return `<div class="row">${escapeHtml(r.contacts?.company_name || 'Unknown client')} — ${escapeHtml(r.carrier_name || '')}
-      <span class="tag ${tagClass}">${daysOut}d</span></div>`;
-  }).join('') || '<div class="row">Nothing renewing soon.</div>';
+      <span class="tag ${tagClass}">${r.daysOut} days</span></div>`;
+  }), 'Nothing renewing soon.');
 
-  document.getElementById('convoList').innerHTML = (data.conversations || []).map(c => `
+  fill('convoList', (data.conversations || []).map(c => `
     <div class="row">
-      ${CHANNEL[c.channel] || escapeHtml(c.channel || 'unknown')} — ${escapeHtml(c.contacts?.company_name || c.contacts?.full_name || 'unidentified visitor')}
-      <span class="tag ${c.status === 'closed' ? 'ok' : 'warn'}">${escapeHtml(c.intent || 'general')}</span>
+      ${CHANNEL[c.channel] || escapeHtml(c.channel || 'Unknown')} — ${escapeHtml(c.contacts?.company_name || c.contacts?.full_name || 'Unnamed visitor')}
+      <span class="tag ${c.status === 'closed' ? 'ok' : 'warn'}">${escapeHtml(INTENT[c.intent] || 'General')}</span>
       <div class="muted">${escapeHtml(ukTime(c.updated_at))}</div>
-    </div>`).join('') || '<div class="row">No conversations yet.</div>';
+    </div>`), 'No conversations yet.');
 }
 
 document.getElementById('tokenInput').addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });

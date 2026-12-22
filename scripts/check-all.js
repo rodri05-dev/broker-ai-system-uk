@@ -88,7 +88,17 @@ const EDITS = [
   ['web-intake/widget.js', 'AI_PRIVACY_URL'],
   ['web-intake/voice-widget.js', 'AI_PRIVACY_URL'],
   ['web-intake/privacy.html', 'within 30 days'],
-  ['web-intake/terms.html', 'call 999']
+  ['web-intake/terms.html', 'call 999'],
+  ['web-intake/lib/summary.js', 'morningSummary'],
+  ['web-intake/api/cron/renewal-check.js', "require('../../lib/summary')"],
+  ['web-intake/api/cron/renewal-check.js', 'await morningSummary('],
+  ['web-intake/vercel.json', '"0 7 * * *"'],
+  ['web-intake/dashboard.html', 'urgentCard'],
+  ['web-intake/api/dashboard-data.js', 'urgent_alert'],
+  ['web-intake/index.html', 'id="turnover"'],
+  ['web-intake/lib/prompt.js', 'annualTurnover'],
+  ['web-intake/lib/create-lead.js', 'annualTurnover'],
+  ['web-intake/lib/fleet.js', 'turnover']
 ];
 // Old text that must be gone.
 const FORBIDDEN = [
@@ -97,7 +107,8 @@ const FORBIDDEN = [
   ['web-intake/lib/actions.js', 'const pdfUrl = await storeDraftCoi'],
   ['web-intake/lib/actions.js', 'scoreLead'],
   ['web-intake/widget.js', 'certificate of insurance'],
-  ['web-intake/voice-widget.js', 'a certificate of insurance']
+  ['web-intake/voice-widget.js', 'a certificate of insurance'],
+  ['web-intake/dashboard.html', 'free allowance']
 ];
 for (const [file, text] of EDITS) {
   const p = path.join(ROOT, file);

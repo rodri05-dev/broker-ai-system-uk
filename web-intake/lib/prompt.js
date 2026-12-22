@@ -66,7 +66,7 @@ Respond ONLY as a JSON object with this exact shape:
 
 Use EXACTLY these names inside collected_data (camelCase, no other spellings):
 - Certificate request: certHolderName, certHolderAddress, certHolderEmail, projectDescription
-- New business: fullName, companyName, email, phone, businessType, linesOfBusiness (a list), employeeCount (a number), currentlyInsured (true or false), hasContractRequirement (true or false)
+- New business: fullName, companyName, email, phone, businessType, linesOfBusiness (a list), employeeCount (a number), annualTurnover (rough yearly turnover; you can ask it together with the number of employees), currentlyInsured (true or false), hasContractRequirement (true or false)
 - Fleet and haulage (only when they want motor or fleet cover, or run vehicles): vehicleCount (a number), vehicleTypes (a list), goodsInTransit (true or false), goodsCarried (what they carry), claimsLast3Years (a number)
 - When their current insurance renews: currentRenewalDate (as YYYY-MM-DD)
 - Booking a meeting: attendeeName, attendeeEmail, chosenStartTimeIso (copied exactly from the list of open times), notes

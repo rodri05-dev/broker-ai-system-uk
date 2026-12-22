@@ -1,6 +1,7 @@
 const { withSentry } = require('../../lib/sentry');
 const { createClient } = require('@supabase/supabase-js');
 const { sendEmail } = require('../../lib/mail');
+const { morningSummary } = require('../../lib/summary');
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -104,7 +105,10 @@ module.exports = async (req, res) => {
     }
   }
 
+  const summary = await morningSummary({ supabase, sendEmail, dryRun }).catch(e => { console.error('morning summary failed:', e.message); return 'failed'; });
+
   res.status(200).json({
+    summary,
     checked: (policies || []).length,
     dryRun,
     sent: sent.length,

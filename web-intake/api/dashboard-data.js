@@ -13,20 +13,24 @@ module.exports = async (req, res) => {
   if (!expected || !token || token !== expected) return res.status(401).json({ error: 'unauthorized' });
 
   try {
+    const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
     const [
       { data: recentCalls, error: callsError },
       { data: pipeline, error: pipelineError },
       { data: renewals, error: renewalsError },
       { data: pendingCois, error: coiError },
       { data: conversations, error: conversationsError },
+      { data: urgent, error: urgentError },
       aiToday,
       mail
     ] = await Promise.all([
       supabase.from('calls').select('*, contacts(company_name)').order('started_at', { ascending: false }).limit(15),
-      supabase.from('contacts').select('id, company_name, full_name, status, qualification_score, business_type').order('updated_at', { ascending: false }).limit(50),
+      // Enquiries only: existing clients and leads marked "lost" are left out.
+      supabase.from('contacts').select('id, company_name, full_name, status, qualification_score, business_type, current_renewal_date, details').neq('status', 'client').neq('status', 'lost').order('updated_at', { ascending: false }).limit(50),
       supabase.from('policies').select('*, contacts(company_name, email, phone)').gte('expiration_date', new Date().toISOString().slice(0, 10)).order('expiration_date', { ascending: true }).limit(20),
       supabase.from('coi_requests').select('*, contacts(company_name)').eq('status', 'pending_review').order('created_at', { ascending: false }),
       supabase.from('chat_sessions').select('id, channel, intent, status, updated_at, contacts(company_name, full_name)').order('updated_at', { ascending: false }).limit(15),
+      supabase.from('producer_activity').select('id, created_at, details').eq('activity_type', 'urgent_alert').gte('created_at', weekAgo).order('created_at', { ascending: false }).limit(10),
       usageSummary(),         // today's AI use; null if it cannot be read, so it can never break the dashboard
       mailStatus()            // is the mailbox working? null if it cannot be read
     ]);
@@ -35,7 +39,7 @@ module.exports = async (req, res) => {
     // return everything that did succeed, with that one panel simply empty.
     [
       ['calls', callsError], ['contacts', pipelineError], ['policies', renewalsError],
-      ['coi_requests', coiError], ['chat_sessions', conversationsError]
+      ['coi_requests', coiError], ['chat_sessions', conversationsError], ['producer_activity', urgentError]
     ].forEach(([table, err]) => { if (err) console.error(`dashboard-data: ${table} query failed:`, err); });
 
     res.status(200).json({
@@ -44,6 +48,7 @@ module.exports = async (req, res) => {
       renewals: renewals || [],
       pendingCois: pendingCois || [],
       conversations: conversations || [],
+      urgent: urgent || [],
       aiToday: aiToday || null,
       mail: mail || null
     });
