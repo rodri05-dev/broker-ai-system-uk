@@ -1,7 +1,8 @@
 const { createClient } = require('@supabase/supabase-js');
 const { fillCoiPdf, storeDraftCoi } = require('./coi');
 const { bookMeeting } = require('./booking');
-const { scoreLead } = require('./qualify');
+const { explainScore } = require('./qualify');
+const { fleetFromChat, cleanDate, fleetLines } = require('./fleet');
 const { sendEmail } = require('./mail');
 const { createOrUpdateContact } = require('./hubspot');
 
@@ -158,10 +159,12 @@ async function handleBookMeeting({ contactId, data }) {
 
 async function handleQualifyLead({ contactId, data }) {
   if (await doneRecently(contactId, 'lead_qualified')) return { ok: true, skipped: 'already_qualified' };
-  const score = scoreLead(data);
+  const { score, reasons } = explainScore(data);
+  const fleet = fleetFromChat(data);
+  const renewal = cleanDate(data.currentRenewalDate);
 
   await supabase.from('contacts')
-    .update({ qualification_score: score, status: 'qualified', updated_at: new Date().toISOString() })
+    .update({ qualification_score: score, status: 'qualified', updated_at: new Date().toISOString(), ...(fleet ? { details: fleet } : {}), ...(renewal ? { current_renewal_date: renewal } : {}) })
     .eq('id', contactId);
 
   const { data: contact } = await supabase.from('contacts').select('*').eq('id', contactId).single();
@@ -190,7 +193,11 @@ async function handleQualifyLead({ contactId, data }) {
       `Employees: ${data.employeeCount ?? '—'}`,
       `Cover wanted: ${cover}`,
       `Currently insured: ${data.currentlyInsured === false ? 'No' : data.currentlyInsured === true ? 'Yes' : '—'}`,
-      `Contract requires cover: ${data.hasContractRequirement ? 'Yes' : 'No'}`
+      `Contract requires cover: ${data.hasContractRequirement ? 'Yes' : 'No'}`,
+      ...fleetLines(fleet, renewal),
+      '',
+      `Why ${score}/100: ${reasons.join('; ')}`,
+      `Dashboard: https://${APP}/dashboard.html`
     ].join('\n')
   });
 

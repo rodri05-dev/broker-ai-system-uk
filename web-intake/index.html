@@ -10,6 +10,7 @@
     --ink:#152238; --paper:#f6f4ef; --accent:#8a6d3b; --line:#d8d2c4;
   }
   *{box-sizing:border-box;}
+  [hidden]{display:none !important;}
   body{
     margin:0; font-family: Georgia, 'Times New Roman', serif;
     background:var(--paper); color:var(--ink);
@@ -31,7 +32,12 @@
   fieldset.lines legend{font-family:Arial,Helvetica,sans-serif; font-size:0.85rem; color:#4b5568; padding:0; margin-bottom:6px;}
   label.check{display:flex; align-items:center; gap:12px; margin:-1px 0 0; padding:12px 14px; min-height:48px; border:1px solid var(--line); background:#fff; font-family:Arial,Helvetica,sans-serif; font-size:1rem; color:var(--ink); cursor:pointer;}
   #leadForm input[type=checkbox]{width:22px; height:22px; padding:0; margin:0; flex:none;}
+  #fleetBox{margin-top:28px; padding-top:4px; border-top:2px solid var(--line);}
+  .hint{font-family:Arial,Helvetica,sans-serif; font-size:0.78rem; color:#6b7688; margin:4px 0 0;}
+  .note{font-family:Arial,Helvetica,sans-serif; font-size:0.82rem; color:#4b5568; margin:28px 0 0;}
+  .note a{color:#4b5568;}
   #status{margin-top:16px; font-family:Arial,Helvetica,sans-serif; font-size:0.9rem;}
+  #status.bad{color:#a02c2c; font-weight:bold;}
   footer{font-family:Arial,sans-serif;font-size:0.8rem;color:#888;margin-top:40px;}
   footer a{color:#888;}
 </style>
@@ -61,21 +67,59 @@
       <label class="check"><input type="checkbox" name="lines" value="Employers Liability"> Employers' Liability</label>
       <label class="check"><input type="checkbox" name="lines" value="Public Liability"> Public Liability</label>
       <label class="check"><input type="checkbox" name="lines" value="Professional Indemnity"> Professional Indemnity</label>
-      <label class="check"><input type="checkbox" name="lines" value="Commercial Motor and Fleet"> Commercial Motor / Fleet</label>
+      <label class="check"><input type="checkbox" name="lines" value="Commercial Motor and Fleet" id="fleetTick"> Commercial Motor / Fleet</label>
       <label class="check"><input type="checkbox" name="lines" value="Contractors All Risks"> Contractors' All Risks</label>
       <label class="check"><input type="checkbox" name="lines" value="Commercial Property"> Commercial Property</label>
       <label class="check"><input type="checkbox" name="lines" value="Cyber"> Cyber</label>
     </fieldset>
 
+    <div id="fleetBox" hidden>
+      <label for="vehicles">How many vehicles do you run?</label>
+      <input id="vehicles" type="number" min="0" max="5000" inputmode="numeric">
+
+      <fieldset class="lines">
+        <legend>What types? (tick all that apply)</legend>
+        <label class="check"><input type="checkbox" name="vtypes" value="Cars"> Cars</label>
+        <label class="check"><input type="checkbox" name="vtypes" value="Vans"> Vans</label>
+        <label class="check"><input type="checkbox" name="vtypes" value="Rigid lorries"> Rigid lorries</label>
+        <label class="check"><input type="checkbox" name="vtypes" value="Articulated lorries"> Articulated lorries</label>
+        <label class="check"><input type="checkbox" name="vtypes" value="Trailers"> Trailers</label>
+        <label class="check"><input type="checkbox" name="vtypes" value="Plant and other"> Plant and other</label>
+      </fieldset>
+
+      <label for="goods">Do you need goods in transit cover?</label>
+      <select id="goods">
+        <option value="">Not sure</option>
+        <option value="yes">Yes</option>
+        <option value="no">No</option>
+      </select>
+
+      <label for="goodsCarried">What do you carry? (if you carry goods)</label>
+      <input id="goodsCarried" maxlength="120" placeholder="e.g. building materials, pallets of food">
+
+      <label for="claims">How many claims in the last 3 years?</label>
+      <input id="claims" type="number" min="0" max="200" inputmode="numeric" placeholder="0 if none">
+    </div>
+
+    <label for="renewal">When does your current insurance renew?</label>
+    <input id="renewal" type="date">
+    <div class="hint">Leave this empty if you are not sure, or have no cover now.</div>
+
     <label for="notes">Anything else we should know?</label>
     <textarea id="notes" rows="3"></textarea>
 
+    <p class="note">We use your details only to deal with your request. See our <a href="/privacy.html">Privacy Policy</a>.</p>
     <button type="submit">Request a quote</button>
-    <div id="status"></div>
+    <div id="status" role="status"></div>
   </form>
   <footer><a href="/privacy.html">Privacy Policy</a> · <a href="/terms.html">Terms of Service</a></footer>
 </div>
 <script>
+const fleetTick = document.getElementById('fleetTick');
+const fleetBox = document.getElementById('fleetBox');
+function updateFleet() { fleetBox.hidden = !fleetTick.checked; }
+fleetTick.addEventListener('change', updateFleet);
+
 document.getElementById('leadForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const lines = Array.from(document.querySelectorAll('input[name="lines"]:checked')).map(o => o.value);
@@ -86,9 +130,20 @@ document.getElementById('leadForm').addEventListener('submit', async (e) => {
     phone: document.getElementById('phone').value,
     businessType: document.getElementById('businessType').value,
     linesOfBusiness: lines,
+    renewalDate: document.getElementById('renewal').value,
     notes: document.getElementById('notes').value
   };
+  if (fleetTick.checked) {
+    payload.fleet = {
+      vehicleCount: document.getElementById('vehicles').value,
+      vehicleTypes: Array.from(document.querySelectorAll('input[name="vtypes"]:checked')).map(o => o.value),
+      goodsInTransit: document.getElementById('goods').value,
+      goodsCarried: document.getElementById('goodsCarried').value,
+      claimsLast3Years: document.getElementById('claims').value
+    };
+  }
   const statusEl = document.getElementById('status');
+  statusEl.className = '';
   statusEl.textContent = 'Submitting…';
   try {
     const res = await fetch('/api/submit-lead', {
@@ -99,8 +154,11 @@ document.getElementById('leadForm').addEventListener('submit', async (e) => {
     if (!res.ok) throw new Error('Request failed');
     statusEl.textContent = "Thanks — we'll be in touch shortly.";
     e.target.reset();
+    updateFleet();
   } catch (err) {
-    statusEl.textContent = "Thanks — we'll be in touch shortly.";
+    // The request did NOT go through. Say so, and keep what the person typed.
+    statusEl.className = 'bad';
+    statusEl.textContent = 'Sorry, something went wrong and your request was not sent. Please try again, or phone us.';
   }
 });
 </script>

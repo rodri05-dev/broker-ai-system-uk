@@ -21,7 +21,11 @@ function syntax(code, label, out = problems) {
   catch (e) { out.push(`${label}: code error: ${e.message}`); }
 }
 
-const files = [...walk(WEB), ...walk(path.join(ROOT, 'scripts'))].filter(f => /\.(js|json|html)$/.test(f));
+const everything = [...walk(WEB), ...walk(path.join(ROOT, 'scripts'))];
+const files = everything.filter(f => /\.(js|json|html)$/.test(f));
+for (const f of everything) {
+  if (!path.extname(f) && /^web-intake\/(lib|api)\//.test(rel(f))) problems.push(`${rel(f)}: this file has no ".js" ending. Rename it (for example gmail must be gmail.js)`);
+}
 let deps = {};
 try { deps = JSON.parse(fs.readFileSync(path.join(WEB, 'package.json'), 'utf8')).dependencies || {}; }
 catch { problems.push('web-intake/package.json is missing or broken'); }
@@ -64,13 +68,25 @@ const EDITS = [
   ['web-intake/api/coi/approve.js', 'coi_auth'],
   ['web-intake/lib/coi.js', 'private-drafts'],
   ['web-intake/lib/actions.js', 'saved privately; the review page'],
-  ['web-intake/lib/actions.js', 'requested_by_email: data.email']
+  ['web-intake/lib/actions.js', 'requested_by_email: data.email'],
+  ['web-intake/lib/fleet.js', 'cleanFleet'],
+  ['web-intake/lib/qualify.js', 'explainScore'],
+  ['web-intake/lib/create-lead.js', 'cleanFleet'],
+  ['web-intake/lib/hubspot.js', 'enquiry_details'],
+  ['web-intake/index.html', 'id="fleetBox"'],
+  ['web-intake/index.html', 'your request was not sent'],
+  ['web-intake/lib/prompt.js', 'vehicleCount'],
+  ['web-intake/lib/prompt.js', 'claimsLast3Years'],
+  ['web-intake/lib/prompt.js', 'currentRenewalDate'],
+  ['web-intake/lib/actions.js', 'explainScore'],
+  ['web-intake/lib/actions.js', 'fleetLines(fleet, renewal)']
 ];
 // Old text that must be gone.
 const FORBIDDEN = [
   ['web-intake/lib/coi.js', 'getPublicUrl'],
   ['web-intake/lib/actions.js', 'Draft PDF: ${pdfUrl}'],
-  ['web-intake/lib/actions.js', 'const pdfUrl = await storeDraftCoi']
+  ['web-intake/lib/actions.js', 'const pdfUrl = await storeDraftCoi'],
+  ['web-intake/lib/actions.js', 'scoreLead']
 ];
 for (const [file, text] of EDITS) {
   const p = path.join(ROOT, file);
@@ -81,6 +97,18 @@ for (const [file, text] of EDITS) {
 for (const [file, text] of FORBIDDEN) {
   const p = path.join(ROOT, file);
   if (fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes(text)) problems.push(`${file}: old text is still there: ${text}`);
+}
+
+function testFleet() {
+  const fleetFile = path.join(WEB, 'lib', 'fleet.js'), qualFile = path.join(WEB, 'lib', 'qualify.js');
+  if (!fs.existsSync(fleetFile) || !fs.existsSync(qualFile)) return;
+  const { cleanFleet, cleanDate } = require(fleetFile);
+  const { explainScore } = require(qualFile);
+  const f = cleanFleet({ vehicleCount: '12', vehicleTypes: ['vans'], claimsLast3Years: 'none' });
+  if (!f || f.vehicleCount !== 12 || f.claimsLast3Years !== 0 || f.vehicleTypes[0] !== 'Vans') problems.push('fleet test: fleet details are not cleaned correctly');
+  if (cleanFleet({ vehicleCount: -5 }) !== null || cleanDate('2027-02-30') !== null) problems.push('fleet test: bad values must be dropped');
+  const s = explainScore({ fullName: 'A', email: 'a@b.c', businessType: 'x', linesOfBusiness: ['Cyber'], currentlyInsured: false, hasContractRequirement: true, employeeCount: 9, vehicleCount: 9, vehicleTypes: ['Vans'], claimsLast3Years: 0 });
+  if (s.score > 100 || s.score < 80 || s.reasons.length < 5) problems.push('score test: the score or its reasons look wrong');
 }
 
 async function testUrgent() {
@@ -108,6 +136,7 @@ async function testUrgent() {
 (async () => {
   const realError = console.error;
   console.error = () => {};
+  try { testFleet(); } catch (e) { problems.push(`fleet test crashed: ${e.message}`); }
   try { await testUrgent(); } catch (e) { problems.push(`urgent test crashed: ${e.message}`); }
   console.error = realError;
   console.log(`Files checked (${files.length}):\n  ${files.map(rel).join('\n  ')}`);
