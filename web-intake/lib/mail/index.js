@@ -33,10 +33,15 @@ async function guarded(fn) {
 }
 
 // Same call as the Gmail one: sendEmail({ to, subject, body, cc }).
-function sendEmail({ to, subject, body, cc }) {
+// A visitor can type anything in an email box. Only one normal address becomes the "Reply to".
+const replyAddress = v => (/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[A-Za-z]{2,}$/.test(String(v || '').trim()) ? String(v).trim() : undefined);
+
+// Same call as the Gmail one, plus replyTo: pressing "Reply" then goes to the customer.
+function sendEmail({ to, subject, body, cc, replyTo }) {
+  const reply = replyAddress(replyTo);
   return guarded(async () => {
-    if (provider() === 'gmail') return gmail.sendEmail({ to, subject, body, cc });
-    await require('./graph').sendMail({ to, cc, subject, text: body });
+    if (provider() === 'gmail') return gmail.sendEmail({ to, subject, body, cc, replyTo: reply });
+    await require('./graph').sendMail({ to, cc, subject, text: body, replyTo: reply });
   });
 }
 

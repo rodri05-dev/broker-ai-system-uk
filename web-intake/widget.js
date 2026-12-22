@@ -38,7 +38,7 @@
   const panel = document.createElement('div');
   panel.id = 'ai-chat-panel';
   panel.innerHTML = `
-    <div id="ai-chat-header">Talk to us about your business insurance</div>
+    <div id="ai-chat-header">Talk to us about your business insurance · <a href="${window.AI_PRIVACY_URL || BASE + '/privacy.html'}" target="_blank" rel="noopener" style="color:#fff;font-size:.78rem">Privacy</a></div>
     <div id="ai-chat-log"></div>
     <div id="ai-chat-input">
       <input type="text" placeholder="Type a message…" />
@@ -61,7 +61,7 @@
   bubble.addEventListener('click', () => {
     panel.classList.toggle('open');
     if (panel.classList.contains('open') && log.children.length === 0) {
-      addMsg("Hi, I'm an AI assistant. What can I help you with? (New quote, certificate of insurance, or a renewal question?)", 'bot');
+      addMsg("Hi, I'm an AI assistant. What can I help you with? (New quote, evidence of insurance, or a renewal question?)", 'bot');
     }
   });
 

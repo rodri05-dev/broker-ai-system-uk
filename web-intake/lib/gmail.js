@@ -9,8 +9,8 @@ const transporter = nodemailer.createTransport({
   socketTimeout: 10000
 });
 
-async function sendEmail({ to, subject, body, cc }) {
-  await transporter.sendMail({ from: process.env.GMAIL_ADDRESS, to, cc, subject, text: body });
+async function sendEmail({ to, subject, body, cc, replyTo }) {
+  await transporter.sendMail({ from: process.env.GMAIL_ADDRESS, to, cc, replyTo, subject, text: body });
 }
 
 function getImapClient() {

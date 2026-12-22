@@ -102,6 +102,7 @@ async function handleUrgent({ history = [], userText, parsed, leadSource, contac
     const send = deps.send || require('./mail').sendEmail;
     await timeout(send({
       to: process.env.PRODUCER_EMAIL,
+      replyTo: d.email || undefined,
       subject: `URGENT: ${what} – ${d.name || d.company || 'website visitor'}`,
       body
     }), 8000);

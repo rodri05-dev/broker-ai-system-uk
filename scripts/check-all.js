@@ -79,14 +79,25 @@ const EDITS = [
   ['web-intake/lib/prompt.js', 'claimsLast3Years'],
   ['web-intake/lib/prompt.js', 'currentRenewalDate'],
   ['web-intake/lib/actions.js', 'explainScore'],
-  ['web-intake/lib/actions.js', 'fleetLines(fleet, renewal)']
+  ['web-intake/lib/actions.js', 'fleetLines(fleet, renewal)'],
+  ['web-intake/lib/mail/index.js', 'replyTo: reply'],
+  ['web-intake/lib/gmail.js', 'cc, replyTo, subject'],
+  ['web-intake/lib/create-lead.js', 'replyTo: email'],
+  ['web-intake/lib/urgent.js', 'replyTo: d.email'],
+  ['web-intake/lib/actions.js', 'replyTo: contact?.email'],
+  ['web-intake/widget.js', 'AI_PRIVACY_URL'],
+  ['web-intake/voice-widget.js', 'AI_PRIVACY_URL'],
+  ['web-intake/privacy.html', 'within 30 days'],
+  ['web-intake/terms.html', 'call 999']
 ];
 // Old text that must be gone.
 const FORBIDDEN = [
   ['web-intake/lib/coi.js', 'getPublicUrl'],
   ['web-intake/lib/actions.js', 'Draft PDF: ${pdfUrl}'],
   ['web-intake/lib/actions.js', 'const pdfUrl = await storeDraftCoi'],
-  ['web-intake/lib/actions.js', 'scoreLead']
+  ['web-intake/lib/actions.js', 'scoreLead'],
+  ['web-intake/widget.js', 'certificate of insurance'],
+  ['web-intake/voice-widget.js', 'a certificate of insurance']
 ];
 for (const [file, text] of EDITS) {
   const p = path.join(ROOT, file);
@@ -109,6 +120,12 @@ function testFleet() {
   if (cleanFleet({ vehicleCount: -5 }) !== null || cleanDate('2027-02-30') !== null) problems.push('fleet test: bad values must be dropped');
   const s = explainScore({ fullName: 'A', email: 'a@b.c', businessType: 'x', linesOfBusiness: ['Cyber'], currentlyInsured: false, hasContractRequirement: true, employeeCount: 9, vehicleCount: 9, vehicleTypes: ['Vans'], claimsLast3Years: 0 });
   if (s.score > 100 || s.score < 80 || s.reasons.length < 5) problems.push('score test: the score or its reasons look wrong');
+}
+
+// A live page must never show a placeholder such as [DATE] or [BROKER NAME].
+for (const f of files.filter(x => x.endsWith('.html') && x.startsWith(WEB + path.sep))) {
+  const hole = fs.readFileSync(f, 'utf8').match(/\[(DATE|BROKER|AGENCY)[^\]]*\]/);
+  if (hole) problems.push(`${rel(f)}: placeholder still on the page: ${hole[0]}`);
 }
 
 async function testUrgent() {

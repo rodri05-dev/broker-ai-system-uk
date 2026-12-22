@@ -86,7 +86,7 @@
   panel.setAttribute('aria-label', 'Voice call with an AI assistant');
   panel.innerHTML = `
     <div id="aiv-head"><span>Talk about your business insurance</span><button id="aiv-x" type="button" aria-label="Close">✕</button></div>
-    <div id="aiv-note">You are talking to an AI assistant.</div>
+    <div id="aiv-note">You are talking to an AI assistant. <a href="${window.AI_PRIVACY_URL || BASE + '/privacy.html'}" target="_blank" rel="noopener" style="color:inherit">Privacy</a></div>
     <div id="aiv-orb"><div></div></div>
     <div id="aiv-mic" class="off"><span class="aiv-dot"></span><span id="aiv-mic-text">Microphone off</span></div>
     <div id="aiv-status" role="status" aria-live="polite"></div>
@@ -281,7 +281,7 @@
     setMic('on');
     sync();
     if (!log.children.length) {
-      const greeting = "Hi, I am an AI assistant. What can I help you with? A new quote, a certificate of insurance, or a renewal question?";
+      const greeting = "Hi, I am an AI assistant. What can I help you with? A new quote, evidence of insurance, or a renewal question?";
       say(greeting, 'bot');
       speak(greeting, null, listen);
     } else {

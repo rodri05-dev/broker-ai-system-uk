@@ -65,6 +65,7 @@ async function createLead(input) {
     withTimeout(
       sendEmail({
         to: process.env.PRODUCER_EMAIL,
+        replyTo: email,
         subject: `New lead: ${companyName || fullName || email} (score ${score}/100)`,
         body: [
           `Source: ${leadSource || 'web form'}`,

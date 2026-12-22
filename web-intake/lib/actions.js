@@ -181,6 +181,7 @@ async function handleQualifyLead({ contactId, data }) {
   const cover = Array.isArray(data.linesOfBusiness) ? data.linesOfBusiness.join(', ') : (data.linesOfBusiness || '—');
   await sendEmail({
     to: process.env.PRODUCER_EMAIL,
+    replyTo: contact?.email,
     subject: `Qualified lead: ${contact?.company_name || contact?.full_name || ''} (score ${score}/100)`,
     body: [
       'The AI agent qualified a new lead.',
