@@ -123,8 +123,21 @@ async function getOrCreateSession(sessionToken, channel = 'chat') {
 
 // Web chat and web voice have no caller ID, so there is nobody to attach the
 // conversation to until the person actually tells us who they are.
+// One browser can be used by two people. A new name AND a new email means someone else is talking,
+// so their request must not be filed under the first person.
+async function otherPerson(contactId, collected) {
+  const { email, fullName, companyName } = identityFrom(collected);
+  if (!email || !fullName) return false;
+  const { data } = await supabase.from('contacts').select('email, full_name, company_name').eq('id', contactId).maybeSingle();
+  if (!data || !data.email || !data.full_name) return false;
+  const tidy = s => String(s || '').toLowerCase().replace(/\b(ltd|limited|llp|plc)\b/g, '').replace(/[^a-z0-9]/g, '');
+  if (companyName && data.company_name && tidy(companyName) === tidy(data.company_name)) return false;   // same firm
+  const [was, now] = [tidy(data.full_name), tidy(fullName)];
+  return data.email.toLowerCase() !== email && !was.includes(now) && !now.includes(was);
+}
+
 async function ensureContact(session, collected = {}, leadSource) {
-  if (session.contact_id) return session.contact_id;
+  if (session.contact_id && !(await otherPerson(session.contact_id, collected))) return session.contact_id;
 
   const { email, phone, companyName, fullName, businessType } = identityFrom(collected);
   if (!email && !fullName && !phone && !companyName) return null;
@@ -233,7 +246,7 @@ async function runAgentTurn({ session, userText, leadSource = 'chat' }) {
   // When we ARE acting on a certificate request, tell the person plainly what is happening,
   // whatever the model wrote (it sometimes asks about cover even though it has everything).
   if (willAct && parsed.intent === 'coi_request') {
-    parsed.reply = "Thanks — I have everything I need. I've sent your certificate request to our team for review, and once it's approved the certificate will be emailed to the certificate holder.";
+    parsed.reply = "Thanks — I have everything I need. I've passed your request to our team. Nothing is sent until someone has checked it.";
   }
 
   // Accident, complaint or "I want a person": email the broker now.

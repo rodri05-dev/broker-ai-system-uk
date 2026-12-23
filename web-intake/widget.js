@@ -4,8 +4,8 @@
   const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
   const BASE = SCRIPT_SRC ? new URL(SCRIPT_SRC).origin : '';
 
-  const sessionToken = localStorage.getItem('chatSession') || crypto.randomUUID();
-  localStorage.setItem('chatSession', sessionToken);
+  const sessionToken = sessionStorage.getItem('chatSession') || crypto.randomUUID();
+  sessionStorage.setItem('chatSession', sessionToken);
 
   const style = document.createElement('style');
   style.textContent = `

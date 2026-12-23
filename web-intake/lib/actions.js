@@ -78,7 +78,7 @@ async function handleCoiRequest({ contactId, data }) {
     await sendEmail({
       to: process.env.PRODUCER_EMAIL,
       subject: `Certificate request — no active policy on file: ${contact?.company_name || contact?.full_name || 'unknown'}`,
-      body: `A certificate was requested but there is no active policy in the system for this contact, so no draft could be generated.\n\nHolder: ${data.certHolderName}\nAddress: ${data.certHolderAddress}\nSend to: ${data.certHolderEmail || 'not captured'}\nProject: ${data.projectDescription || '—'}`
+      body: `A certificate was requested but there is no active policy in the system for this contact, so no draft could be generated.\nAsked by: ${data.fullName || '—'} (${data.email || 'no email given'})\n\nHolder: ${data.certHolderName}\nAddress: ${data.certHolderAddress}\nSend to: ${data.certHolderEmail || 'not captured'}\nProject: ${data.projectDescription || '—'}`
     });
     return { ok: true, noPolicy: true };
   }

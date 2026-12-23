@@ -98,7 +98,13 @@ const EDITS = [
   ['web-intake/index.html', 'id="turnover"'],
   ['web-intake/lib/prompt.js', 'annualTurnover'],
   ['web-intake/lib/create-lead.js', 'annualTurnover'],
-  ['web-intake/lib/fleet.js', 'turnover']
+  ['web-intake/lib/fleet.js', 'turnover'],
+  ['web-intake/lib/agent.js', 'async function otherPerson('],
+  ['web-intake/lib/agent.js', '!(await otherPerson('],
+  ['web-intake/lib/agent.js', 'Nothing is sent until someone has checked it.'],
+  ['web-intake/lib/actions.js', 'Asked by:'],
+  ['web-intake/widget.js', 'sessionStorage'],
+  ['web-intake/voice-widget.js', 'sessionStorage']
 ];
 // Old text that must be gone.
 const FORBIDDEN = [
@@ -108,7 +114,9 @@ const FORBIDDEN = [
   ['web-intake/lib/actions.js', 'scoreLead'],
   ['web-intake/widget.js', 'certificate of insurance'],
   ['web-intake/voice-widget.js', 'a certificate of insurance'],
-  ['web-intake/dashboard.html', 'free allowance']
+  ['web-intake/dashboard.html', 'free allowance'],
+  ['web-intake/widget.js', 'localStorage'],
+  ['web-intake/voice-widget.js', 'localStorage']
 ];
 for (const [file, text] of EDITS) {
   const p = path.join(ROOT, file);
