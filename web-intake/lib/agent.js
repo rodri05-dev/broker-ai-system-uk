@@ -241,7 +241,7 @@ async function runAgentTurn({ session, userText, leadSource = 'chat' }) {
   const actionKey = [parsed.intent, d.certHolderName, d.certHolderAddress, d.chosenStartTimeIso]
     .map(x => String(x || '').toLowerCase().trim()).join('|');
   const alreadyDone = history.some(h => h.acted === actionKey);
-  const willAct = Boolean(shouldAct && contactId && !alreadyDone);
+  const willAct = Boolean(shouldAct && contactId && !alreadyDone && parsed.intent !== 'new_business');
 
   // When we ARE acting on a certificate request, tell the person plainly what is happening,
   // whatever the model wrote (it sometimes asks about cover even though it has everything).
@@ -251,12 +251,13 @@ async function runAgentTurn({ session, userText, leadSource = 'chat' }) {
 
   // Accident, complaint or "I want a person": email the broker now.
   const urgent = await handleUrgent({ history, userText, parsed, leadSource, contactId });
+  const lead = await require('./leadflow').handleLead({ history, parsed, contactId, act: handleAgentAction });
   if (urgent.reply) parsed.reply = urgent.reply;
 
   const transcript = [
     ...history,
     { role: 'user', text: userText, at: now },
-    { role: 'assistant', text: parsed.reply, raw: parsed, at: now, ...(willAct ? { acted: actionKey } : {}), ...(urgent.sent ? { alerted: urgent.sent } : {}) }
+    { role: 'assistant', text: parsed.reply, raw: parsed, at: now, ...(willAct ? { acted: actionKey } : {}), ...(urgent.sent ? { alerted: urgent.sent } : {}), ...lead }
   ];
 
   // Shows up in Vercel -> Logs. willAct=false with shouldAct=true and contactId=null means

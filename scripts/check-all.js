@@ -104,7 +104,11 @@ const EDITS = [
   ['web-intake/lib/agent.js', 'Nothing is sent until someone has checked it.'],
   ['web-intake/lib/actions.js', 'Asked by:'],
   ['web-intake/widget.js', 'sessionStorage'],
-  ['web-intake/voice-widget.js', 'sessionStorage']
+  ['web-intake/voice-widget.js', 'sessionStorage'],
+  ['web-intake/lib/leadflow.js', 'async function handleLead('],
+  ['web-intake/lib/agent.js', "require('./leadflow').handleLead("],
+  ['web-intake/lib/agent.js', "parsed.intent !== 'new_business'"],
+  ['web-intake/lib/agent.js', '{}), ...lead']
 ];
 // Old text that must be gone.
 const FORBIDDEN = [
