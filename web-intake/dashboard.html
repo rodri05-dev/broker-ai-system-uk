@@ -202,7 +202,8 @@ async function load() {
   fill('pipelineList', (data.pipeline || []).map(p => {
     const det = p.details || {};
     const facts = [p.business_type, det.vehicleCount != null ? `${det.vehicleCount} vehicles` : '',
-      p.current_renewal_date ? `renews ${ukDay(p.current_renewal_date)}` : ''].filter(Boolean).join(' · ');
+      p.current_renewal_date ? `renews ${ukDay(p.current_renewal_date)}` : '',
+      det.goodsInTransit ? 'goods in transit' : '', det.claimsLast3Years != null ? `claims: ${det.claimsLast3Years}` : '', p.phone].filter(Boolean).join(' · ');
     return `<div class="row"><strong>${escapeHtml(p.company_name || p.full_name || '(no name)')}</strong>
     ${Number(p.qualification_score) > 0 ? `<span class="score">${Number(p.qualification_score)}/100</span>` : ''}
     <span class="tag ${p.status === 'new' ? 'warn' : 'ok'}">${escapeHtml(STATUS[p.status] || p.status || 'New')}</span>

@@ -26,7 +26,7 @@ module.exports = async (req, res) => {
     ] = await Promise.all([
       supabase.from('calls').select('*, contacts(company_name)').order('started_at', { ascending: false }).limit(15),
       // Enquiries only: existing clients and leads marked "lost" are left out.
-      supabase.from('contacts').select('id, company_name, full_name, status, qualification_score, business_type, current_renewal_date, details').neq('status', 'client').neq('status', 'lost').order('updated_at', { ascending: false }).limit(50),
+      supabase.from('contacts').select('id, company_name, full_name, status, qualification_score, business_type, current_renewal_date, details, phone').neq('status', 'client').neq('status', 'lost').order('updated_at', { ascending: false }).limit(50),
       supabase.from('policies').select('*, contacts(company_name, email, phone)').gte('expiration_date', new Date().toISOString().slice(0, 10)).order('expiration_date', { ascending: true }).limit(20),
       supabase.from('coi_requests').select('*, contacts(company_name)').eq('status', 'pending_review').order('created_at', { ascending: false }),
       supabase.from('chat_sessions').select('id, channel, intent, status, updated_at, contacts(company_name, full_name)').order('updated_at', { ascending: false }).limit(15),

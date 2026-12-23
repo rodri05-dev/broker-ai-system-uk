@@ -74,13 +74,15 @@ async function handleLead({ history = [], parsed, contactId, act }, deps = {}) {
     if (!added.length) return {};
     await inTime(saveDetails(contactId, d, deps.db || database()), 4000);
 
-    if (!parsed.ready_to_act || history.some(h => h.leadMore)) return {};
+    // Also send it as soon as a phone number arrives: the visitor may leave before the last question.
+    const gotPhone = added.some(f => f.startsWith('Phone:'));
+    if (!(parsed.ready_to_act || gotPhone) || history.some(h => h.leadMore)) return {};
     const send = deps.send || require('./mail').sendEmail;
     await inTime(send({
       to: process.env.PRODUCER_EMAIL,
       replyTo: d.email,
       subject: `More details: ${d.companyName || d.fullName || d.email || d.phone}`,
-      body: ['The assistant collected more after the first lead email.', '',
+      body: ['The assistant collected more after the first lead email. Later answers show on the dashboard.', '',
         `Contact: ${d.fullName || '—'} - ${d.email || '—'} - ${d.phone || '—'}`, '',
         'New since the first email:', ...added.map(a => `- ${a}`), '',
         `Score now: ${explainScore(d).score}/100`].join('\n')
